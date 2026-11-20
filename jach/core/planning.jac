@@ -1,7 +1,7 @@
 """The task list the model builds in Plan, and the checks on it (decisions 0004, 0005).
 A task is a dict: id, title, goal, implements (names), depends_on (task ids), actions (brief action names)."""
 import re;
-import from check { declared_names, missing_bodies, entry_of, test_blocks }
+import from check { declared_names, missing_bodies, entry_of, test_blocks, endpoint_names }
 import from commands { run_suite, not_ran_text }
 
 """Names in a model's list argument: separated by commas, spaces or new lines."""
@@ -24,6 +24,10 @@ def plan_problems(project_dir: str, tasks: list[dict], actions: list[dict]) -> l
         if n not in owned { out.append(f"`{n}` is declared without a body but no task implements it"); }
         elif len(owned[n]) > 1 { out.append(f"`{n}` is in more than one task: {', '.join(owned[n])}"); }
     }
+    # Every task proves itself: by an action, or by the tests the Tests phase writes for a server endpoint it implements.
+    ends = endpoint_names(project_dir);
+    out += [f"task {t['id']} has nothing that proves it works: give it an action, or put its work into the task whose action uses it"
+            for t in tasks if not t.get("done") and not t["actions"] and not [n for n in t["implements"] if n in ends]];
     ids = [t["id"] for t in tasks];
     at: list[int] = [];
     for a in actions {

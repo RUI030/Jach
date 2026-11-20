@@ -257,6 +257,24 @@ def test_blocks(project_dir: str) -> list[dict] {
     return found;
 }
 
+"""Whether a Jac file runs on the server: it has no JSX and no npm import (a string-path import such as `import from "react"`)."""
+def server_side(src: str) -> bool {
+    return not re.search(r'import\s+from\s+"|-> *Jsx|<[A-Za-z][^>]*/?>', src);
+}
+
+"""Every function `jac test` can test, with or without a body: in a server-side file, each top-level `def` (any access) and each walker.
+Tests are written for these, and a task that implements one is proven by its tests."""
+def endpoint_names(project_dir: str) -> list[str] {
+    names: list[str] = [];
+    for rel in own_files(project_dir) {
+        if rel.endswith(".test.jac") { continue; }
+        src = open(os.path.join(project_dir, rel)).read();
+        if not server_side(src) { continue; }
+        names += [m.group(1) for m in re.finditer(r"^(?:async\s+)?(?:def|walker)(?::pub|:priv)?\s+(\w+)", src, re.M) if m.group(1) not in names];
+    }
+    return names;
+}
+
 """The file a module name in an import points to, from the importing file: `server`, `.server` (same folder) or `..server` (one up); empty if it is not a project file."""
 def module_file(project_dir: str, from_file: str, mod: str) -> str {
     dots = len(mod) - len(mod.lstrip("."));
@@ -265,15 +283,7 @@ def module_file(project_dir: str, from_file: str, mod: str) -> str {
     return path if os.path.isfile(path) and path.startswith(os.path.realpath(project_dir)) else "";
 }
 
-"""Server endpoints declared without a body: each `def:pub` that does not return JSX, and each `walker:pub` with an ability
-declared without one. Tests are written for these."""
+"""The testable functions (see endpoint_names) still declared without a body. The Tests phase writes tests for these."""
 def open_endpoints(project_dir: str) -> list[str] {
-    names: list[str] = [];
-    for rel in own_files(project_dir) {
-        for m in re.finditer(r"^(?:async\s+)?def:(?:pub|priv)\s+(\w+)[^{;]*;", open(os.path.join(project_dir, rel)).read(), re.M) {
-            if "JsxElement" not in m.group(0) and m.group(1) not in names { names.append(m.group(1)); }
-        }
-        names += [m.group(1) for m in re.finditer(r"^(?:async\s+)?walker:(?:pub|priv)\s+(\w+)", open(os.path.join(project_dir, rel)).read(), re.M) if m.group(1) not in names];
-    }
-    return missing_bodies(project_dir, names);
+    return missing_bodies(project_dir, endpoint_names(project_dir));
 }

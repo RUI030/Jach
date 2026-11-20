@@ -82,7 +82,8 @@ def plan_intro(spec: dict) -> str {
     return (head
         + "2. Call add_task once per task. A task delivers one or more of the new actions above; in implements, name the functions it gives bodies to and the existing functions it changes, such as the page component. Add a task only after the tasks it depends on, and give no task an action listed before an action of an earlier task. "
         + "Cut by feature: a task is one thing the user can see and use, such as a form, a table or a toggle, with its server functions and its page part. "
-        + "When a feature has much logic that needs no page, such as game rules or calculations, that logic can be a task of its own, proven by its tests.\n"
+        + "When a feature has much logic that needs no page, such as game rules or calculations, that logic can be a task of its own, proven by its tests. "
+        + "Every task needs a proof: an action, or a server function that gets tests.\n"
         + "3. Call submit. It checks the declarations, that every function without a body is in exactly one task, and that every new action is in exactly one task.");
 }
 
