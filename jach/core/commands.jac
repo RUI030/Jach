@@ -76,9 +76,16 @@ def not_ran_text(s: dict, what: str) -> str {
 
 """The `test` tool: run the project's tests, or one test by name."""
 def run_tests(project_dir: str, path: str, name: str) -> dict {
-    s = run_suite(project_dir, path, name);
+    # One test by name: run them all and keep that one. `jac test -t` joins the name's words with `and` into a pytest
+    # -k expression, so a name holding "and", "or" or "not" is a syntax error and no test runs (0.36.1).
+    s = run_suite(project_dir, path, "");
+    if s["ran"] and name {
+        if name not in s["rows"] { return {"ok": False, "text": f"failed: no test named `{name}`" + (f" in {path}" if path else "") + ". Tests: " + ", ".join(s["rows"].keys())}; }
+        s["rows"] = {name: s["rows"][name]};
+        s["tail"] = "";
+    }
     if not s["ran"] { return {"ok": False, "text": not_ran_text(s, (f"no test named `{name}`" if name else "no tests found") + (f" in {path}" if path else ""))}; }
-    text = "\n".join([f"{v}: {k}" for (k, v) in s["rows"].items()]) + f"\n{s['tail']}";
+    text = "\n".join([f"{v}: {k}" for (k, v) in s["rows"].items()]) + (f"\n{s['tail']}" if s["tail"] else "");
     bad = [k for (k, v) in s["rows"].items() if v != "passed"];
     if not bad { return {"ok": True, "text": text}; }
     return {"ok": False, "text": text + f"\n\nfirst failure ({bad[0]}):\n" + s["fails"].get(bad[0], "")};
