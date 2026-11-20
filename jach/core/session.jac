@@ -227,6 +227,7 @@ walker Session {
         # until one of its replies passes a check; then the student goes on. Neither is told; only the log's actor says who wrote a reply.
         teacher_left = 0;
         rounds = 0;
+        seen: list[str] = [];  # the student's failed calls, as tool|code|message, newest last
         while self.n < MAX_TURNS {
             acting = "teacher" if teacher_left > 0 else "model";
             msgs = self.view();
@@ -288,7 +289,12 @@ walker Session {
                 if acting == "teacher" { continue; }
                 here.failures += 1;
                 if here.failures >= MAX_FAILURES { reason = "failures"; break; }
+                # Loop: the same failure three times in a row is not going to change on the fourth.
+                seen.append(f"{t['tool']}|{t['code']}|{t['message']}");
+                if len(seen) >= 3 and len(set(seen[-3:])) == 1 { reason = "same-error"; break; }
             }
+            # A reply cut off at the token cap: the next one from this prompt almost always loops too (JacLLM pilot, 2026-11-20).
+            if not reason and acting == "model" and not calls and out["truncated"] { reason = "cut-off"; }
             if self.outcome == "passed" { break; }
             if acting == "teacher" {
                 teacher_left -= 1;
@@ -297,6 +303,7 @@ walker Session {
                 if clean and [t for t in batch if t["tool"] in RUNS and t["status"] == "ok"] {
                     teacher_left = 0;
                     here.failures = 0;
+                    seen = [];
                     self.log.event("handback", "harness", {"id": f"m{self.n}", "round": rounds});
                 } elif teacher_left == 0 { reason = "teacher"; }
             }
