@@ -45,7 +45,7 @@ Rules are in 0006 section 6 and 0012 section 4: the admin's fix becomes an ordin
 
 The trajectories are written by JacLLM, the student. Claude has three jobs only: watch for loops, decide when a new session starts, and take over the replies the student keeps getting wrong. This section is the third; the first two are the supervisor, still to build.
 
-- **When.** Where the student would stall in a session (five failures, or the context over the step limit), the session does not end; the teacher takes the wheel. `JACH_TEACHER` names the teacher's model server; `tools/claude_server.py` serves a Claude model there.
+- **When.** Where the student would stall in a session (five failures, or the context over the step limit), the session does not end; the teacher takes the wheel. `JACH_TEACHER` names the teacher's model server; `tools/teacher_server.py` serves Codex (or a Claude model) there.
 - **Same context.** The harness renders the same view into the same prompt and sends it to the teacher. The teacher sees where the student struggled. It is told only to continue the transcript as its assistant, never that it is a teacher.
 - **Hand back.** The teacher writes replies until one has no failed call and a check in it passes (`test`, `browse` or `submit`); a passing `submit` ends the task. Then the student's failure count is reset and the student writes the next reply. The student is not told either: in its history the teacher's replies are its own.
 - **Limits.** Up to 6 replies per takeover and 2 takeovers per session. A teacher that does not get a check to pass ends the session as stalled (`teacher`).

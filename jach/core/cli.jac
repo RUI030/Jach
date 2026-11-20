@@ -5,7 +5,7 @@ Settings (environment): JACH_MODEL_SERVER, JACH_PORT, JACH_PLAN=1 (plan first wh
 JACH_RESUME=<run dir> (continue that run's project and task list),
 JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
-JACH_ATTEMPTS (sessions per task, default 2), JACH_TEACHER=<model server URL> (where the student would stall, that server writes the next replies until one passes a check; tools/claude_server.py serves a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
+JACH_ATTEMPTS (sessions per task, default 2), JACH_TEACHER=<model server URL> (where the student would stall, that server writes the next replies until one passes a check; tools/teacher_server.py serves Codex or a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
 import os;
 import json;
 import sys;
