@@ -21,7 +21,8 @@ def changed_files(before: dict, after: dict) -> list[str] {
 
 """One browser action as one line: its name and its steps."""
 def action_line(a: dict) -> str {
-    return f"  {a['name']}: " + "; ".join([" ".join(s) for s in a["steps"]]);
+    # Written the way the browse tool takes steps, so a step can be copied into it as it is.
+    return f"  {a['name']}: " + "; ".join([(f"fill {s[1]} | {s[2]}" if s[0] == "fill" and len(s) > 2 else " ".join(s)) for s in a["steps"]]);
 }
 
 """The checks submit runs, in order, as the card's `Done when` list (the same order as tools.run_tool and Session.act).
@@ -36,7 +37,7 @@ def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], wi
     if with_actions and t.actions {
         mine = [a["name"] for a in t.actions];
         rows.append("these browser actions pass, run in this order on one fresh copy of the app, each on the data the ones before it left; the server restarts before the last one:\n"
-            + "\n".join([("   " + action_line(a)) if a["name"] in mine else f"   {a['name']}: (a finished task's action)" for a in in_order(t.actions + earlier, order)]));
+            + "\n".join([("   " + action_line(a)) + ("" if a["name"] in mine else " (from a finished task)") for a in in_order(t.actions + earlier, order)]));
     } elif with_actions and earlier { rows.append("the finished tasks' actions still pass: " + ", ".join([a["name"] for a in in_order(earlier, order)])); }
     return "Done when (submit checks these in order and stops at the first that fails):\n" + "\n".join([f"  {i + 1}. {r}" for (i, r) in enumerate(rows)]);
 }
@@ -158,7 +159,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         pt +>:Has:+> Step(kind="plan");
         new = spec.get("new_actions", order);
         w = pt spawn Session(server=server, log=log, project_dir=project_dir, sid="PLAN", phase="plan", intro=plan_intro(spec),
-                             actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port);
+                             actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
         turns += w.n;
         pt.status = "passed" if w.outcome == "passed" else "stalled";
         log.event("plan", "harness", {"outcome": w.outcome, "tasks": w.tasks});
@@ -188,7 +189,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         f +>:Has:+> tt;
         tt +>:Has:+> Step(kind="tests");
         w = tt spawn Session(server=server, log=log, project_dir=project_dir, sid="TESTS", phase="tests", intro=tests_intro(spec, required, retired),
-                             before_tests=before, retired=retired, dry=opts["dry"], port=port);
+                             before_tests=before, retired=retired, dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
         turns += w.n;
         tt.status = "passed" if w.outcome == "passed" else "stalled";
         log.event("tests", "harness", {"outcome": w.outcome, "tests": [b["name"] for b in test_blocks(project_dir)]});
@@ -231,7 +232,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             w = t spawn Session(server=server, log=log, project_dir=project_dir, sid=f"{t.tid}-{t.attempts}",
                                 intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order), actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] else []),
                                 tests=t.tests + [n for d in done for n in d.tests], frozen=frozen,
-                                dry=opts["dry"], port=port);
+                                dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
             turns += w.n;
             card = w.card;
             if w.outcome == "passed" { t.status = "passed"; break; }

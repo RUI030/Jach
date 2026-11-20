@@ -188,3 +188,15 @@ Also added: **the context never shows who acted.**
 - A fix made by the admin is shown as an ordinary assistant turn.
 - A `stuck` call, its result, and any admin hint are removed from the view once the step moves on.
 - This holds at run time and in training samples alike, so the model learns the correct action directly and never learns that help exists in the history.
+
+## 11. Harness v1: failures-only folding, no `unfold` (decided 2026-11-20)
+
+The folding of section 10 is frozen as the context format of harness v1, the version training data is made with. v1 has no `unfold` tool, and the Block and Card levels of section 1 are not built.
+
+Why:
+
+- Measured on 156 sessions (Haiku, levels 1 to 6 and three change requests, 2026-11-19): none went over 32k tokens, the step limit; 2 went over 24k, and both were sessions stuck in a loop, not sessions short of room. Loops are the supervisor's job, not folding's.
+- Only failed calls are folded, and a folded line keeps the error. Everything else the model may want again is a file it can `read`.
+- A tool added later changes the tool list in every prompt, so data made before it no longer matches what the model is served. Leaving `unfold` out now keeps v1 data valid.
+
+Revisit if the JacLLM pilot shows sessions that pass 32k while they are making progress.
