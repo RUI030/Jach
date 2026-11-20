@@ -16,6 +16,7 @@ def start_app(project_dir: str, port: int) -> dict {
                             stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
     for i in range(90) {
         if http_status(f"http://127.0.0.1:{port}/static/client.js") == 200 { return {"proc": proc, "dir": copy, "ok": True}; }
+        if proc.poll() is not None { break; }
         time.sleep(2);
     }
     return {"proc": proc, "dir": copy, "ok": False};

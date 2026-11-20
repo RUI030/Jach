@@ -139,6 +139,8 @@ def run_actions(project_dir: str, port: int, actions: list[dict], start: list[st
             ready = False;
             for i in range(90) {
                 if http_status(base + ready_path) == 200 { ready = True; break; }
+                # A server that has exited will not become ready: report now, not after 180 s (g2048 run, 2026-11-19).
+                if server.poll() is not None { break; }
                 time.sleep(2);
             }
             if not ready {
@@ -168,7 +170,8 @@ def run_actions(project_dir: str, port: int, actions: list[dict], start: list[st
             }
             sh(["jac", "browse", "close"], project_dir);
         } finally {
-            os.killpg(server.pid, signal.SIGTERM);
+            # The server may have exited already (a broken app); then there is nothing to stop.
+            try { os.killpg(server.pid, signal.SIGTERM); } except ProcessLookupError { }
             logf.close();
             time.sleep(2);
         }
