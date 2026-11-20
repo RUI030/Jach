@@ -1,6 +1,6 @@
 {
   "id": "level5-forum-any",
-  "level": 5,
+  "level": 4,
   "difficulty": "hard",
   "title": "Discussion forum",
   "inspired_by": ["lobsters/lobsters", "discourse/discourse", "apache/answer"],

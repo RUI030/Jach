@@ -1,6 +1,6 @@
 {
   "id": "level5-recipes-any",
-  "level": 5,
+  "level": 4,
   "difficulty": "hard",
   "title": "Recipe book and shopping list",
   "inspired_by": ["mealie-recipes/mealie", "TandoorRecipes/recipes", "TomBursch/kitchenowl"],

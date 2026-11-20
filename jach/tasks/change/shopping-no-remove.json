@@ -1,0 +1,12 @@
+{
+ "id": "change-shopping-no-remove",
+ "base": "level2-shopping",
+ "kind": "removal",
+ "title": "Remove item removal",
+ "goal": "Items can no longer be removed: take the Remove buttons off the page and delete the server function that removed an item, with everything that used it. Adding items and the stored list stay as they are.",
+ "actions": [
+  {"name": "add without remove", "steps": [["open", "/"], ["fill", "Item", "Eggs"], ["click", "Add"], ["expect", "Eggs"], ["expect_not", "Remove Eggs"]]},
+  {"name": "list is kept", "steps": [["open", "/"], ["expect", "Eggs"], ["expect_not", "Remove Eggs"]]}
+ ],
+ "retire": ["add two", "remove one", "removal is kept"]
+}

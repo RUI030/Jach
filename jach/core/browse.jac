@@ -5,9 +5,12 @@ import time;
 import signal;
 import shutil;
 import subprocess;
+import hashlib;
 import from urllib.request { urlopen }
 
+"""Run a command in `cwd`. A `jac browse` call gets its own browser session per app copy, so runs in parallel do not share a browser."""
 def sh(args: list[str], cwd: str, timeout: int = 60) -> str {
+    if args[:2] == ["jac", "browse"] { args = args[:2] + ["-s", "s" + hashlib.md5(cwd.encode()).hexdigest()[:10]] + args[2:]; }
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout);
     return p.stdout + p.stderr;
 }
@@ -61,7 +64,7 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
     message = "";
     for step in steps {
         verb = step[0];
-        arg = step[1];
+        arg = step[1] if len(step) > 1 else "";
         if verb == "open" {
             sh(["jac", "browse", "open", base + arg], project_dir);
             wait_snapshot(project_dir, "RootWebArea");
@@ -78,6 +81,21 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "expect_not" {
             time.sleep(1.0);
             if arg in page_text(project_dir) { status = "failed"; message = f'expect_not "{arg}": text is on the page'; break; }
+        } elif verb == "expect_url" {
+            # The page's path starts with `arg`: the app moved to another page, not only redrew this one.
+            end = time.time() + 10.0;
+            path = "";
+            while time.time() < end {
+                path = sh(["jac", "browse", "eval", "location.pathname"], project_dir).strip().strip('"');
+                if path.startswith(arg) { break; }
+                time.sleep(0.5);
+            }
+            if not path.startswith(arg) { status = "failed"; message = f'expect_url "{arg}": the page is at {path}'; break; }
+        } elif verb == "reload" {
+            # Load the current address again, as a user pressing reload or opening a shared link would.
+            sh(["jac", "browse", "eval", "location.reload()"], project_dir);
+            time.sleep(1.0);
+            wait_snapshot(project_dir, "RootWebArea");
         } elif verb == "expect" {
             if not wait_text(project_dir, arg) { status = "failed"; message = f'expect "{arg}": text not on the page'; break; }
         }

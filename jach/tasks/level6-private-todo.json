@@ -1,0 +1,13 @@
+{
+ "id": "level6-private-todo",
+ "level": 6,
+ "difficulty": "hard",
+ "title": "To-do list per user",
+ "goal": "Turn the page into a to-do list where each user signs in and sees only their own tasks. Signed out, the page shows a text input with the placeholder \"Email\", one with the placeholder \"Password\", a button labelled \"Sign up\" and a button labelled \"Log in\". A failed log in shows \"Wrong email or password\". Signed in, the page shows \"Signed in as EMAIL\", a button labelled \"Log out\", a text input with the placeholder \"New task\", a button labelled \"Add\", and the user's stored tasks. Clicking Add stores a new task for that user and shows it. Another user never sees them. Tasks are `Task` nodes with a field `title: str`, connected to the signed-in user's root. You may remove the Ping button.",
+ "writes": [],
+ "actions": [
+  {"name": "first user adds", "steps": [["open", "/"], ["fill", "Email", "ann@example.com"], ["fill", "Password", "ann-pass-123"], ["click", "Sign up"], ["expect", "Signed in as ann@example.com"], ["fill", "New task", "Ann's task"], ["click", "Add"], ["expect", "Ann's task"], ["click", "Log out"], ["expect", "Log in"]]},
+  {"name": "second user sees only theirs", "steps": [["open", "/"], ["fill", "Email", "bob@example.com"], ["fill", "Password", "bob-pass-123"], ["click", "Sign up"], ["expect", "Signed in as bob@example.com"], ["expect_not", "Ann's task"], ["fill", "New task", "Bob's task"], ["click", "Add"], ["expect", "Bob's task"], ["click", "Log out"], ["fill", "Email", "ann@example.com"], ["fill", "Password", "wrong-pass"], ["click", "Log in"], ["expect", "Wrong email or password"]]},
+  {"name": "first user comes back", "steps": [["open", "/"], ["fill", "Email", "ann@example.com"], ["fill", "Password", "ann-pass-123"], ["click", "Log in"], ["expect", "Ann's task"], ["expect_not", "Bob's task"]]}
+ ]
+}

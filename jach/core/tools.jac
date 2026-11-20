@@ -19,7 +19,7 @@ glob PHASE_TOOLS: dict = {
     "tests": READS + ["write", "edit", "test", "submit"],
     "task": READS + CHANGES + RUNS
 };
-glob STEP_VERBS = ["open", "click", "fill", "press", "wait", "expect", "expect_not"];
+glob STEP_VERBS = ["open", "click", "fill", "press", "wait", "expect", "expect_not", "expect_url", "reload"];
 
 def param(desc: str) -> dict { return {"type": "string", "description": desc}; }
 
@@ -48,11 +48,11 @@ glob SCHEMAS: list[dict] = [
         {"topic": param("A guide name from the list in the system prompt, such as jac-cl-components, or a doc name such as community/breaking-changes"), "section": param("Optional: a heading title, or part of one, inside the page")}),
     tool("guide_search", "Given a word or phrase, return the guide sections of the installed Jac version that contain it, with the first matching line of each. Use it when you do not know which guide covers something.",
         {"text": param("The word or phrase to find, such as a keyword, a function name or an error code")}),
-    tool("install", "Given package names and their kind (python or npm), add them to jac.toml and install them. Return the installed packages, or the installer's error.",
-        {"packages": param("Package names separated by spaces; a version may follow the name, such as `requests>=2.31`"), "kind": param("python or npm")}),
-    tool("test", "Given nothing, run every test block in the project; given a test name, run only that test; given a path, run only the tests of that file. Each run starts with no stored data; the tests of one run share it, one at a time. Return passed or failed per test and, for the first failure, the line it stopped at and the assertion error.",
+    tool("install", "Given package names and their kind (python, npm, or shadcn for a jac-shadcn UI component), add them to the project and install them. A shadcn component lands in components/ui. Return what was installed, or the installer's error.",
+        {"packages": param("Package names separated by spaces, such as `requests>=2.31`, or shadcn component names such as `input select`"), "kind": param("python, npm or shadcn")}),
+    tool("test", "Given nothing, run every test block in the project; given a test name, run only that test; given a path, run only the tests of that file. Each test starts with no stored data. Return passed or failed per test and, for the first failure, the line it stopped at and the assertion error.",
         {"name": param("Optional: the name of one test, as written in `test \"name\" { }`"), "path": param("Optional: a Jac file whose tests to run")}),
-    tool("browse", "Given steps, one per line, start a fresh copy of the app with no stored data, run the steps in a headless browser, then stop it. Steps: `open /path`, `click <label>`, `fill <label> | <text>`, `press <key>`, `wait <seconds>`, `expect <text>`, `expect_not <text>`; a label is the visible text or placeholder of an element. Return each step with ok, or the first failed step with the page's text and any console error.",
+    tool("browse", "Given steps, one per line, start a fresh copy of the app with no stored data, run the steps in a headless browser, then stop it. Steps: `open /path`, `click <label>`, `fill <label> | <text>`, `press <key>`, `wait <seconds>`, `expect <text>`, `expect_not <text>`, `expect_url <path start>`, `reload`; a label is the visible text or placeholder of an element. Return each step with ok, or the first failed step with the page's text and any console error.",
         {"steps": param("The steps, one per line, such as `open /` then `click Like` then `expect Likes: 1`")}),
     tool("add_task", "Given an id, a title, a goal, the declared functions the task writes or changes, the earlier tasks it needs, and the browser actions it delivers, add the task to the plan. Return the task list and what the plan still lacks.",
         {"id": param("A short id, such as T01"), "title": param("A few words, such as Add an item"),
@@ -128,7 +128,7 @@ def parse_steps(text: str) -> dict {
         verb = ln.split(" ")[0].strip().lower().rstrip(":");
         arg = ln[len(ln.split(" ")[0]):].strip();
         if verb not in STEP_VERBS { return {"steps": [], "error": f"`{ln}`: a step starts with one of {', '.join(STEP_VERBS)}"}; }
-        if not arg { return {"steps": [], "error": f"`{ln}`: {verb} needs an argument"}; }
+        if not arg and verb != "reload" { return {"steps": [], "error": f"`{ln}`: {verb} needs an argument"}; }
         if verb == "fill" {
             if "|" not in arg { return {"steps": [], "error": f"`{ln}`: write fill as `fill <label> | <text>`"}; }
             steps.append(["fill", arg.split("|")[0].strip(), arg.split("|", 1)[1].strip()]);

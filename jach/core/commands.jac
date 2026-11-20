@@ -7,7 +7,7 @@ import shutil;
 import time;
 import from check { excerpt }
 
-glob INSTALL_KINDS = ["python", "npm"];
+glob INSTALL_KINDS = ["python", "npm", "shadcn"];
 
 """Run a jac command in the project with plain, unbuffered, single-stream output."""
 def jac_cmd(project_dir: str, args: list[str], timeout: int, extra_env: dict = {}) -> dict {
@@ -84,14 +84,29 @@ def run_tests(project_dir: str, path: str, name: str) -> dict {
     return {"ok": False, "text": text + f"\n\nfirst failure ({bad[0]}):\n" + s["fails"].get(bad[0], "")};
 }
 
+"""The Jac files under components/, relative to the project."""
+def component_files(project_dir: str) -> list[str] {
+    found: list[str] = [];
+    for (base, dirs, files) in os.walk(os.path.join(project_dir, "components")) {
+        found += [os.path.relpath(os.path.join(base, f), project_dir) for f in files if f.endswith(".jac")];
+    }
+    return found;
+}
+
 """The `install` tool: add packages to jac.toml and install them."""
 def install(project_dir: str, packages: str, kind: str) -> dict {
     names = [p for p in re.split(r"[\s,]+", packages.strip()) if p];
     kind = kind.strip().lower() or "python";
     if not names { return {"ok": False, "text": "failed: name at least one package."}; }
     if kind not in INSTALL_KINDS { return {"ok": False, "text": f"failed: kind must be one of {', '.join(INSTALL_KINDS)}."}; }
-    args = ["install"] + (["--npm"] if kind == "npm" else []) + names;
+    args = ["install"] + ({"npm": ["--npm"], "shadcn": ["--shadcn"]}.get(kind, [])) + names;
+    ui_before = set(component_files(project_dir));
     r = jac_cmd(project_dir, args, 600);
+    # A component jac-shadcn adds is scaffold, like the template's Button and Card: the description rule does not apply to it.
+    added = sorted(set(component_files(project_dir)) - ui_before);
+    if added {
+        with open(os.path.join(project_dir, ".jach-scaffold"), "a") as f { f.write("\n" + "\n".join(added)); }
+    }
     keep = [ln.strip() for ln in r["out"].split("\n") if ln.strip() and not ln.strip().startswith(("Downloading", "Collecting", "Using cached", "Requirement already"))];
     if r["code"] == 0 {
         return {"ok": True, "text": f"installed ({kind}): {', '.join(names)}; recorded in jac.toml\n" + "\n".join(keep[-6:])};

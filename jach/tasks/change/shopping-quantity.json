@@ -1,0 +1,12 @@
+{
+ "id": "change-shopping-quantity",
+ "base": "level2-shopping",
+ "kind": "feature",
+ "title": "Item quantities",
+ "goal": "Each item now has a quantity. A new item starts at 1. Each item is shown as \"NAME xQUANTITY\", such as \"Rice x1\", and next to it, besides its Remove button, a button labelled \"More NAME\" adds one to its quantity on the server. Quantities are kept when the page loads again. The `Item` node gets a field `quantity: int`.",
+ "actions": [
+  {"name": "more rice", "steps": [["open", "/"], ["expect", "Rice x1"], ["click", "More Rice"], ["expect", "Rice x2"]]},
+  {"name": "quantity is kept", "steps": [["open", "/"], ["expect", "Rice x2"], ["expect_not", "Remove Eggs"]]}
+ ],
+ "retire": []
+}

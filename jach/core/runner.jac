@@ -26,20 +26,28 @@ def action_line(a: dict) -> str {
 
 """The checks submit runs, in order, as the card's `Done when` list (the same order as tools.run_tool and Session.act).
 `earlier` are the finished tasks' actions: submit runs them again, so a task cannot break what is done."""
-def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], with_actions: bool, earlier_tests: list[str] = []) -> str {
+def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], with_actions: bool, earlier_tests: list[str] = [], order: list[str] = []) -> str {
     rows = ["jac check passes on the whole project",
             f"{entry_file} imports every server function the client calls",
             "every public def and walker has a one-sentence description above it"];
     if bare { rows.append("these have bodies: " + ", ".join(bare)); }
     if t.tests { rows.append("these tests pass (written before the tasks, in .test.jac files, which cannot change): " + ", ".join([f'"{n}"' for n in t.tests])); }
     if earlier_tests { rows.append("the finished tasks' tests still pass: " + ", ".join([f'"{n}"' for n in earlier_tests])); }
-    if with_actions and t.actions { rows.append("these browser actions pass, each on a fresh copy of the app:\n" + "\n".join(["   " + action_line(a) for a in t.actions])); }
-    if with_actions and earlier { rows.append("the finished tasks' actions still pass: " + ", ".join([a["name"] for a in earlier])); }
+    if with_actions and t.actions {
+        mine = [a["name"] for a in t.actions];
+        rows.append("these browser actions pass, run in this order on one fresh copy of the app, each on the data the ones before it left; the server restarts before the last one:\n"
+            + "\n".join([("   " + action_line(a)) if a["name"] in mine else f"   {a['name']}: (a finished task's action)" for a in in_order(t.actions + earlier, order)]));
+    } elif with_actions and earlier { rows.append("the finished tasks' actions still pass: " + ", ".join([a["name"] for a in in_order(earlier, order)])); }
     return "Done when (submit checks these in order and stops at the first that fails):\n" + "\n".join([f"  {i + 1}. {r}" for (i, r) in enumerate(rows)]);
 }
 
+"""Actions in the order the requirement lists them: they run in that order, each on the data the earlier ones left."""
+def in_order(acts: list[dict], order: list[str]) -> list[dict] {
+    return [a for n in order for a in acts if a["name"] == n] + [a for a in acts if a["name"] not in order];
+}
+
 """The task card: what to do, what is done, what earlier attempts ended with, and when it is done."""
-def task_intro(t: Task, requirement: str, done: list[Task], attempts: list[dict], bare: list[str], entry_file: str, with_actions: bool) -> str {
+def task_intro(t: Task, requirement: str, done: list[Task], attempts: list[dict], bare: list[str], entry_file: str, with_actions: bool, order: list[str] = []) -> str {
     s = f"App: {requirement}\n\n" if requirement else "";
     s += f"Task {t.tid}: {t.title}\nGoal: {t.goal}";
     if bare { s += f"\nGive bodies to: {', '.join(bare)}. They are declared already; keep each signature and write its body in place of the `;`."; }
@@ -49,27 +57,61 @@ def task_intro(t: Task, requirement: str, done: list[Task], attempts: list[dict]
     for a in attempts {
         s += f"\nEarlier attempt {a['n']}: {a['outcome']} after {a['turns']} replies; files changed: {', '.join(a['changed']) or 'none'}; last result: {a['last']}";
     }
-    return s + "\n\n" + done_when(t, bare, entry_file, [a for d in done for a in d.actions], with_actions, [n for d in done for n in d.tests]);
+    return s + "\n\n" + done_when(t, bare, entry_file, [a for d in done for a in d.actions], with_actions, [n for d in done for n in d.tests], order);
 }
 
-"""The card head of the Plan session."""
+"""The card head of the Plan session. On a change request (spec has `base_goal`) the app exists and its actions already pass."""
 def plan_intro(spec: dict) -> str {
-    return (f"Requirement: {spec['goal']}\n\n"
-        + "Browser actions the finished app must pass:\n" + "\n".join([action_line(a) for a in spec["actions"]]) + "\n\n"
-        + "Plan it in three steps:\n"
-        + "1. Read the app's files, then declare in them what the app needs: each node with its fields, and each function with a description, a typed signature and no body, ending in `;`, such as `def:pub add_item(title: str) -> Item;`. Keep the code that is already there.\n"
-        + "2. Call add_task once per task. A task delivers one or more of the actions above; in implements, name the functions it gives bodies to and the existing functions it changes, such as the page component. Add a task only after the tasks it depends on.\n"
-        + "3. Call submit. It checks the declarations, that every function without a body is in exactly one task, and that every action is in exactly one task.");
+    new = spec.get("new_actions", [a["name"] for a in spec["actions"]]);
+    if spec.get("base_goal") {
+        head = (f"The app exists. It was built for: {spec['base_goal']}\n\nChange request: {spec['goal']}\n\n"
+            + "Browser actions the changed app must pass. They run in this order on one app, each on the data the ones before it left; those marked (passes now) already pass and must keep passing:\n"
+            + "\n".join([action_line(a) + ("" if a["name"] in new else " (passes now)") for a in spec["actions"]])
+            + ("\nRetired by this request, no longer checked: " + ", ".join(spec["retire"]) if spec.get("retire") else "") + "\n\n"
+            + "Tasks done in the earlier run: " + "; ".join([f"{r['id']} {r['title']}" for r in spec.get("base_tasks", [])]) + f". Number the new tasks from T{len(spec.get('base_tasks', [])) + 1:02d}.\n\n"
+            + "Plan it in three steps:\n"
+            + "1. Read the app's files, then declare what the change needs: each new node or field, and each new function with a description, a typed signature and no body, ending in `;`; a read or update more than one hop from root is a `walker:pub`. "
+            + "Where an existing function's behaviour changes, change only its description. The project must keep compiling, so a changed signature, a removal and the code that uses them are done in a task.\n");
+    } else {
+        head = (f"Requirement: {spec['goal']}\n\n"
+            + "Browser actions the finished app must pass. They run in this order on one app, each on the data the ones before it left:\n" + "\n".join([action_line(a) for a in spec["actions"]]) + "\n\n"
+            + "Plan it in three steps:\n"
+            + "1. Read the app's files, then declare in them what the app needs: each node with its fields, and each function with a description, a typed signature and no body, ending in `;`, such as `def:pub add_item(title: str) -> Item;`. "
+            + "A read or update one hop from root is a `def:pub`; one that goes further, such as a post's comments, is a `walker:pub` whose abilities you declare without bodies, such as `can collect with Post entry;`. Keep the code that is already there.\n");
+    }
+    return (head
+        + "2. Call add_task once per task. A task delivers one or more of the new actions above; in implements, name the functions it gives bodies to and the existing functions it changes, such as the page component. Add a task only after the tasks it depends on, and give no task an action listed before an action of an earlier task. "
+        + "Cut by feature: a task is one thing the user can see and use, such as a form, a table or a toggle, with its server functions and its page part. "
+        + "When a feature has much logic that needs no page, such as game rules or calculations, that logic can be a task of its own, proven by its tests.\n"
+        + "3. Call submit. It checks the declarations, that every function without a body is in exactly one task, and that every new action is in exactly one task.");
 }
 
 """The card of the Tests session: what to test, where, and when it is done."""
-def tests_intro(spec: dict, required: list[str]) -> str {
+def tests_intro(spec: dict, required: list[str], retired: list[str] = []) -> str {
+    if spec.get("base_goal") {
+        return (f"The app exists. It was built for: {spec['base_goal']}\n\nChange request: {spec['goal']}\n\n"
+            + "Write the unit tests for this change now, before any code changes. They are frozen after this phase, and each task is built until its tests pass.\n"
+            + "- New behaviour, or a bug the request fixes: add a test that checks it; it must fail now.\n"
+            + "- Behaviour the request changes: rewrite the tests of the old behaviour; they must fail now.\n"
+            + "- Behaviour the request keeps: leave its tests as they are; they must still pass.\n"
+            + "- Behaviour the request removes: delete its tests.\n"
+            + ("- Delete these tests, retired by the request: " + ", ".join(retired) + "\n" if retired else "")
+            + ("" if not required else f"- Each of these new functions, declared without a body, is called in at least one test: {', '.join(required)}\n")
+            + "If the change is only on the page and no server function changes, write no test and call submit; the browser actions check it.\n"
+            + "Tests go in `<module>.test.jac` next to the module they test; guide(topic=\"jac-testing\") shows how they are written. "
+            + "Each test starts with no stored data: it creates everything it checks, such as every member an expense is split among.\n\n"
+            + "Done when (submit checks these in order and stops at the first that fails):\n"
+            + "  1. jac check passes on the whole project\n"
+            + "  2. every public def and walker has a one-sentence description above it\n"
+            + "  3. every test is in a .test.jac file, the new functions are each called in a test and still have no bodies, the retired tests are gone\n"
+            + "  4. every new or changed test fails now, and every other test still passes");
+    }
     return (f"Requirement: {spec['goal']}\n\n"
         + f"Write the unit tests now, before any body exists. Functions to test, declared without bodies: {', '.join(required)}. "
         + "Read their declarations and descriptions, then test what each description promises: the values it returns and what it stores.\n"
         + "Put the tests in `<module>.test.jac` next to the module that declares the functions, such as `server.test.jac` for `server.jac`; "
         + "it sees that module's declarations without imports. guide(topic=\"jac-testing\") shows how tests are written. "
-        + "Tests in one run share stored data, so each test checks what it created itself, not totals.\n\n"
+        + "Each test starts with no stored data: it creates everything it checks, such as every member an expense is split among.\n\n"
         + "Done when (submit checks these in order and stops at the first that fails):\n"
         + "  1. jac check passes on the whole project\n"
         + "  2. every public def and walker has a one-sentence description above it\n"
@@ -80,11 +122,11 @@ def tests_intro(spec: dict, required: list[str]) -> str {
 }
 
 """The harness's own check that a task is done, used on resume: submit's checks, bodies, browser actions."""
-def task_passes(project_dir: str, t: Task, port: int) -> bool {
+def task_passes(project_dir: str, t: Task, port: int, acts: list[dict]) -> bool {
     if run_tool(project_dir, "submit", {}, port)["status"] != "ok" { return False; }
     if missing_bodies(project_dir, t.implements) { return False; }
     if t.tests and not all([run_suite(project_dir)["rows"].get(n) == "passed" for n in t.tests]) { return False; }
-    return all([r["status"] == "ok" for r in run_actions(project_dir, port, t.actions)]) if t.actions else True;
+    return all([r["status"] == "ok" for r in run_actions(project_dir, port, acts)]) if acts else True;
 }
 
 """The task list as data and as a page for people (decision 0005 section 3)."""
@@ -104,6 +146,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
     root +>:Has:+> p;
     p +>:Has:+> f;
     by_name = {a["name"]: a for a in spec["actions"]};
+    order = [a["name"] for a in spec["actions"]];
     port = opts["port"];
     turns = 0;
     if spec.get("tasks") {
@@ -112,47 +155,65 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         pt = Task(tid="PLAN", title="Plan", goal=spec["goal"]);
         f +>:Has:+> pt;
         pt +>:Has:+> Step(kind="plan");
+        new = spec.get("new_actions", order);
         w = pt spawn Session(server=server, log=log, project_dir=project_dir, sid="PLAN", phase="plan", intro=plan_intro(spec),
-                             actions=spec["actions"], dry=opts["dry"], port=port);
+                             actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port);
         turns += w.n;
         pt.status = "passed" if w.outcome == "passed" else "stalled";
         log.event("plan", "harness", {"outcome": w.outcome, "tasks": w.tasks});
         if w.outcome != "passed" { return {"outcome": "stalled:plan", "turns": turns, "tasks": []}; }
         plan_rows = w.tasks;
     } else {
-        plan_rows = [{"id": "T01", "title": spec["title"], "goal": spec["goal"], "actions": list(by_name.keys())}];
+        plan_rows = spec.get("base_tasks", []) + [{"id": f"T{len(spec.get('base_tasks', [])) + 1:02d}", "title": spec["title"], "goal": spec["goal"], "actions": spec.get("new_actions", order)}];
     }
     tasks: list[Task] = [];
     for r in plan_rows {
         t = Task(tid=r["id"], title=r["title"], goal=r["goal"], implements=r.get("implements", []),
                  depends_on=r.get("depends_on", []), actions=[by_name[n] for n in r.get("actions", []) if n in by_name]);
+        # A task done in the earlier run of a change request stays done, with its tests.
+        t.tests = r.get("tests", []);
+        if r.get("done") { t.status = "passed"; }
         f +>:Has:+> t;
         tasks.append(t);
     }
     # Tests phase (decision 0004): tests for the server functions still without a body, written before any body and frozen after.
     tested = [n for b in test_blocks(project_dir) for n in named_in(b["body"], open_endpoints(project_dir))];
     required = [n for n in open_endpoints(project_dir) if n not in tested];
-    if required {
+    change = bool(spec.get("base_goal"));
+    before = {b["name"]: b["body"] for b in test_blocks(project_dir)};
+    retired = [n for n in spec.get("retire", []) if n in before];
+    if required or (change and not opts["resume"]) {
         tt = Task(tid="TESTS", title="Tests", goal=spec["goal"], implements=required);
         f +>:Has:+> tt;
         tt +>:Has:+> Step(kind="tests");
-        w = tt spawn Session(server=server, log=log, project_dir=project_dir, sid="TESTS", phase="tests", intro=tests_intro(spec, required),
-                             dry=opts["dry"], port=port);
+        w = tt spawn Session(server=server, log=log, project_dir=project_dir, sid="TESTS", phase="tests", intro=tests_intro(spec, required, retired),
+                             before_tests=before, retired=retired, dry=opts["dry"], port=port);
         turns += w.n;
         tt.status = "passed" if w.outcome == "passed" else "stalled";
         log.event("tests", "harness", {"outcome": w.outcome, "tests": [b["name"] for b in test_blocks(project_dir)]});
         if w.outcome != "passed" { return {"outcome": "stalled:tests", "turns": turns, "tasks": []}; }
     }
-    owned = assign_tests(project_dir, [(t.tid, t.implements) for t in tasks]);
-    for t in tasks { t.tests = owned.get(t.tid, []); }
+    # On resume the stored task list keeps each task's tests.
+    if change and not opts["resume"] {
+        # New and rewritten tests go to the new tasks; the earlier tasks keep the tests left as they were.
+        now = {b["name"]: b["body"] for b in test_blocks(project_dir)};
+        fresh = [n for n in now if before.get(n) != now[n]];
+        new_tasks = [t for t in tasks if t.status != "passed"];
+        owned = assign_tests(project_dir, [(t.tid, t.implements) for t in new_tasks], fresh) if new_tasks else {};
+        for t in tasks { t.tests = owned.get(t.tid, []) if t.status != "passed" else [n for n in t.tests if n in now and n not in fresh]; }
+    } elif not opts["resume"] {
+        owned = assign_tests(project_dir, [(t.tid, t.implements) for t in tasks]);
+        for t in tasks { t.tests = owned.get(t.tid, []); }
+    }
     frozen = any([t.tests for t in tasks]);
     if opts["resume"] {
         # Never trust a stored status: re-run each task's checks.
-        for t in tasks { t.status = "passed" if task_passes(project_dir, t, port) else "pending"; }
+        # Actions chain, so a task's actions are checked with those of the tasks before it.
+        for (i, t) in enumerate(tasks) { t.status = "passed" if task_passes(project_dir, t, port, in_order([a for x in tasks[:i + 1] for a in x.actions], order)) else "pending"; }
         log.event("resume", "harness", {"passed": [t.tid for t in tasks if t.status == "passed"]});
     }
     save_tasks(run_dir, tasks);
-    requirement = spec["goal"] if len(tasks) > 1 else "";
+    requirement = (f"{spec['base_goal']}\n\nChange request: {spec['goal']}" if change else spec["goal"]) if len(tasks) > 1 or change else "";
     while True {
         done = [t for t in tasks if t.status == "passed"];
         ready = [t for t in tasks if t.status == "pending" and all([d in [x.tid for x in done] for d in t.depends_on])];
@@ -167,7 +228,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             t +>:Has:+> Step(kind="task");
             before = snapshot(project_dir);
             w = t spawn Session(server=server, log=log, project_dir=project_dir, sid=f"{t.tid}-{t.attempts}",
-                                intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"]), actions=(t.actions + [a for d in done for a in d.actions] if opts["feedback"] else []),
+                                intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order), actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] else []),
                                 tests=t.tests + [n for d in done for n in d.tests], frozen=frozen,
                                 dry=opts["dry"], port=port);
             turns += w.n;
@@ -180,7 +241,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             t.status = "pending";
         }
         if t.status != "passed" and opts["admin"] {
-            fix = takeover(log, opts["admin"], project_dir, card, attempts[-1]["last"] if attempts else "", port, t.actions, t.tests + [n for d in done for n in d.tests]);
+            fix = takeover(log, opts["admin"], project_dir, card, attempts[-1]["last"] if attempts else "", port, in_order(t.actions + [a for d in done for a in d.actions], order), t.tests + [n for d in done for n in d.tests]);
             if fix["ok"] { t.status = "passed"; t.note = f"admin fixed in {fix['attempts']}"; }
         }
         if t.status != "passed" {

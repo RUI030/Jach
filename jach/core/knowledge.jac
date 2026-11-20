@@ -30,8 +30,13 @@ def guide_index -> list[dict] {
 """The skills, one line each: the name and the first part of its description."""
 def skill_list -> str {
     # The first clause of each description: up to " - " or the end of the first sentence.
-    return "\n".join([f"  {e['name']}: {re.split(r' - |\. ', e['description'])[0].rstrip('.')}" for e in guide_index() if e["kind"] == "skill"]);
+    # Guides for what this harness never builds (native code, mobile, desktop, packaging, deployment, new projects) are left out;
+    # in 38 runs none of them was read. guide() still opens any page by name.
+    return "\n".join([f"  {e['name']}: {re.split(r' - |\. ', e['description'])[0].rstrip('.')}" for e in guide_index()
+                      if e["kind"] == "skill" and not e["name"].startswith(NOT_BUILT)]);
 }
+
+glob NOT_BUILT = ("jac-native", "jac-mobile", "jac-mobui", "jac-desktop", "jac-packaging", "jac-sv-deploy", "jac-sv-microservices", "jac-scaffold", "jac-project-kinds");
 
 """Text of one guide or doc; empty when the installed version has no such name."""
 def page(topic: str) -> str {

@@ -1,0 +1,13 @@
+{
+ "id": "level5-notes-pages",
+ "level": 5,
+ "difficulty": "hard",
+ "title": "Notes over several pages",
+ "goal": "Turn the app into a notes app with three pages, each with its own address. The home page `/` has a text input with the placeholder \"Note title\", a button labelled \"Add\", and the stored notes, each as a link labelled \"Open TITLE\". Clicking it goes to the note's own page at `/notes/<id>`, which shows the note's title, a text input with the placeholder \"Note text\" holding the note's text, a button labelled \"Save\" that stores the text and then shows \"Saved\", and a link labelled \"Back\" to the home page. Opening a note's address directly, or reloading it, shows the same note. The page `/about` shows \"About this app\" and a link labelled \"Notes\" to the home page. Notes are stored on the server as `Note` nodes connected to root, with fields `title: str` and `text: str`, which starts empty. You may remove the Ping button.",
+ "writes": [],
+ "actions": [
+  {"name": "add and edit", "steps": [["open", "/"], ["fill", "Note title", "Groceries"], ["click", "Add"], ["expect", "Open Groceries"], ["click", "Open Groceries"], ["expect_url", "/notes/"], ["expect", "Groceries"], ["fill", "Note text", "eggs and rice"], ["click", "Save"], ["expect", "Saved"], ["reload"], ["expect_url", "/notes/"], ["expect", "eggs and rice"], ["click", "Back"], ["expect", "Open Groceries"]]},
+  {"name": "about page", "steps": [["open", "/about"], ["expect", "About this app"], ["click", "Notes"], ["expect", "Open Groceries"]]},
+  {"name": "notes are kept", "steps": [["open", "/"], ["click", "Open Groceries"], ["expect_url", "/notes/"], ["expect", "eggs and rice"]]}
+ ]
+}

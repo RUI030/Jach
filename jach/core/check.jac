@@ -104,12 +104,12 @@ def first_error(project_dir: str, target: str, warn_in: list[str] | None = None)
     return {"clean": False, "text": text.strip(), "code": e["code"], "message": e["message"][:120]};
 }
 
-"""Names imported per module in one file: {module: [names]} (text scan; to be replaced by the AST walk)."""
+"""Names imported per module in one file, the module as written (`.server` keeps its dot): {module: [names]} (text scan; to be replaced by the AST walk)."""
 def imports_of(path: str) -> dict {
     found: dict = {};
     for m in re.finditer(r"import\s+from\s+([\w.]+)\s*\{([^}]*)\}", open(path).read()) {
         names = [n.strip().split(" as ")[0].strip() for n in m.group(2).split(",") if n.strip()];
-        found.setdefault(m.group(1).lstrip("."), []).extend(names);
+        found.setdefault(m.group(1), []).extend(names);
     }
     return found;
 }
@@ -186,17 +186,20 @@ def own_files(project_dir: str) -> list[str] {
 Reports every missing name at once, with the full import line to write for each module."""
 def wiring(project_dir: str, entry_file: str = "") -> dict {
     if not entry_file { entry_file = entry_of(project_dir); }
-    entry_imports = imports_of(os.path.join(project_dir, entry_file));
+    # The entry sits at the project root, so `.server` and `server` name the same module there.
+    entry_imports = {k.lstrip("."): v for (k, v) in imports_of(os.path.join(project_dir, entry_file)).items()};
     missing: dict = {};
-    for fname in sorted(os.listdir(project_dir)) {
-        if not fname.endswith(".jac") or fname == entry_file or not os.path.isfile(os.path.join(project_dir, fname)) { continue; }
-        for (mod, names) in imports_of(os.path.join(project_dir, fname)).items() {
-            mod_file = os.path.join(project_dir, mod.replace(".", "/") + ".jac");
-            if not os.path.isfile(mod_file) { continue; }
+    # Every own file, in subfolders too: routed pages live in pages/.
+    for fname in [f for f in own_files(project_dir) if f != entry_file and not f.endswith(".test.jac")] {
+        for (raw, names) in imports_of(os.path.join(project_dir, fname)).items() {
+            mod_file = module_file(project_dir, fname, raw);
+            if not mod_file { continue; }
+            # The entry names the module from the project root.
+            mod = os.path.relpath(mod_file, project_dir)[:-4].replace(os.sep, ".");
             src = open(mod_file).read();
             for name in names {
                 # A client component (returns JsxElement) is not a server endpoint and needs no entry import.
-                decl = re.search(r"(def|walker):pub\s+" + re.escape(name) + r"\b[^{;]*", src);
+                decl = re.search(r"(def|walker):(?:pub|priv)\s+" + re.escape(name) + r"\b[^{;]*", src);
                 is_endpoint = decl is not None and "JsxElement" not in decl.group(0);
                 if is_endpoint and name not in entry_imports.get(mod, []) and name not in missing.get(mod, []) {
                     missing.setdefault(mod, []).append(name);
@@ -225,7 +228,8 @@ def declared_names(project_dir: str) -> dict {
     return found;
 }
 
-"""Functions among `names` that are declared without a body (`def f(...) -> T;`) and have no `impl f` anywhere."""
+"""Functions among `names` that are declared without a body (`def f(...) -> T;`) and have no `impl f` anywhere.
+A walker counts as without a body while one of its abilities is declared without one (`can collect with Post entry;`)."""
 def missing_bodies(project_dir: str, names: list[str]) -> list[str] {
     bare: list[str] = [];
     impls: list[str] = [];
@@ -234,6 +238,9 @@ def missing_bodies(project_dir: str, names: list[str]) -> list[str] {
         src = open(os.path.join(project_dir, rel)).read();
         bare += [m.group(1) for m in re.finditer(r"^(?:async\s+)?def(?::pub|:priv)?\s+(\w+)[^{;]*;", src, re.M)];
         impls += [m.group(1) for m in re.finditer(r"^\s*impl\s+(\w+)", src, re.M)];
+        for w in re.finditer(r"^(?:async\s+)?walker(?::pub|:priv)?\s+(\w+)[^{]*\{(.*?)^\}", src, re.M | re.S) {
+            if re.search(r"^\s*(?:async\s+)?can\s+\w+\s+with\s[^{;]*;", w.group(2), re.M) { bare.append(w.group(1)); }
+        }
     }
     return [n for n in names if n in bare and n not in impls];
 }
@@ -250,13 +257,23 @@ def test_blocks(project_dir: str) -> list[dict] {
     return found;
 }
 
-"""Server functions declared without a body: each `def:pub` that does not return JSX. Tests are written for these."""
+"""The file a module name in an import points to, from the importing file: `server`, `.server` (same folder) or `..server` (one up); empty if it is not a project file."""
+def module_file(project_dir: str, from_file: str, mod: str) -> str {
+    dots = len(mod) - len(mod.lstrip("."));
+    base = project_dir if dots == 0 else os.path.join(project_dir, os.path.dirname(from_file), *([".."] * (dots - 1)));
+    path = os.path.normpath(os.path.join(base, mod.lstrip(".").replace(".", "/") + ".jac"));
+    return path if os.path.isfile(path) and path.startswith(os.path.realpath(project_dir)) else "";
+}
+
+"""Server endpoints declared without a body: each `def:pub` that does not return JSX, and each `walker:pub` with an ability
+declared without one. Tests are written for these."""
 def open_endpoints(project_dir: str) -> list[str] {
     names: list[str] = [];
     for rel in own_files(project_dir) {
-        for m in re.finditer(r"^(?:async\s+)?def:pub\s+(\w+)[^{;]*;", open(os.path.join(project_dir, rel)).read(), re.M) {
+        for m in re.finditer(r"^(?:async\s+)?def:(?:pub|priv)\s+(\w+)[^{;]*;", open(os.path.join(project_dir, rel)).read(), re.M) {
             if "JsxElement" not in m.group(0) and m.group(1) not in names { names.append(m.group(1)); }
         }
+        names += [m.group(1) for m in re.finditer(r"^(?:async\s+)?walker:(?:pub|priv)\s+(\w+)", open(os.path.join(project_dir, rel)).read(), re.M) if m.group(1) not in names];
     }
     return missing_bodies(project_dir, names);
 }

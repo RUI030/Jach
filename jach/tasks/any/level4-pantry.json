@@ -1,6 +1,6 @@
 {
   "id": "level4-pantry-any",
-  "level": 4,
+  "level": 3,
   "difficulty": "hard",
   "title": "Pantry and shopping list",
   "inspired_by": ["grocy/grocy", "TomBursch/kitchenowl"],

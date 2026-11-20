@@ -2,9 +2,10 @@
 
   jac run jach/core/cli.jac <spec.json>
 Settings (environment): JACH_MODEL_SERVER, JACH_PORT, JACH_PLAN=1 (plan first when the spec has no task list),
-JACH_RESUME=<run dir> (continue that run's project and task list), JACH_ADMIN, JACH_ADMIN_ONLY=1,
+JACH_RESUME=<run dir> (continue that run's project and task list),
+JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
-JACH_ATTEMPTS (sessions per task, default 2), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
+JACH_ATTEMPTS (sessions per task, default 2), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
 import os;
 import json;
 import sys;
@@ -16,6 +17,7 @@ import from browse { run_actions }
 import from admin { takeover }
 import from check { jac_version, project_files, test_blocks }
 import from commands { run_suite }
+import from review { review }
 import from runner { run_project, MAX_ATTEMPTS }
 
 with entry {
@@ -24,11 +26,35 @@ with entry {
     resume = os.environ.get("JACH_RESUME", "");
     spec_path = sys.argv[-1] if sys.argv[-1].endswith(".json") else os.path.join(repo, "jach", "tasks", "level1-hello.json");
     spec = json.loads(open(spec_path).read());
+    base = os.environ.get("JACH_BASE", "");
     if resume {
         run_dir = os.path.abspath(resume);
         run_id = os.path.basename(run_dir.rstrip("/"));
         project_dir = os.path.join(run_dir, "project");
+        # The spec the run started with (merged with its base on a change request).
+        if os.path.isfile(os.path.join(run_dir, "spec.json")) { spec = json.loads(open(os.path.join(run_dir, "spec.json")).read()); }
         if os.path.isfile(os.path.join(run_dir, "tasks.json")) { spec["tasks"] = json.loads(open(os.path.join(run_dir, "tasks.json")).read()); }
+    } elif base {
+        # A change request starts from a finished run's app, its task list and its actions.
+        base_dir = os.path.abspath(base);
+        run_id = time.strftime("%Y%m%d-%H%M%S");
+        run_dir = os.path.join(repo, "runs", run_id);
+        project_dir = os.path.join(run_dir, "project");
+        os.makedirs(run_dir, exist_ok=True);
+        # Stored data is keyed by the folder, so the copy starts with none; .jac also holds the installed packages.
+        shutil.copytree(os.path.join(base_dir, "project"), project_dir, symlinks=True);
+        if os.path.isfile(os.path.join(base_dir, "spec.json")) { base_spec = json.loads(open(os.path.join(base_dir, "spec.json")).read()); }
+        else {
+            first = json.loads(open(os.path.join(base_dir, "events.jsonl")).readline());
+            base_spec = json.loads(open(os.path.join(repo, "jach", "tasks", first["task_spec"] + ".json")).read());
+        }
+        base_rows = json.loads(open(os.path.join(base_dir, "tasks.json")).read());
+        if [r for r in base_rows if r["status"] != "passed"] { print("the base run has tasks that did not pass; finish it first (JACH_RESUME)"); sys.exit(1); }
+        retire = spec.get("retire", []);
+        spec = {**spec, "base_goal": base_spec.get("base_goal", "") + ("\n" if base_spec.get("base_goal") else "") + base_spec["goal"],
+                "actions": [a for a in base_spec["actions"] if a["name"] not in retire] + spec["actions"],
+                "new_actions": [a["name"] for a in spec["actions"]], "retire": retire, "base_run": os.path.basename(base_dir.rstrip("/")),
+                "base_tasks": [{**r, "done": True, "actions": [n for n in r["actions"] if n not in retire], "tests": [n for n in r.get("tests", []) if n not in retire]} for r in base_rows]};
     } else {
         run_id = time.strftime("%Y%m%d-%H%M%S");
         run_dir = os.path.join(repo, "runs", run_id);
@@ -43,6 +69,7 @@ with entry {
         with open(os.path.join(project_dir, ".jach-scaffold"), "w") as f { f.write("\n".join([p for p in project_files(project_dir) if p not in ours])); }
         for name in ours { shutil.copy(os.path.join(repo, "jach", "template", name), os.path.join(project_dir, name)); }
     }
+    if not resume { with open(os.path.join(run_dir, "spec.json"), "w") as f { f.write(json.dumps(spec, indent=1)); } }
     server = os.environ.get("JACH_MODEL_SERVER", "http://127.0.0.1:8791");
     port = int(os.environ.get("JACH_PORT", "8795"));
     admin = os.environ.get("JACH_ADMIN", "");
@@ -57,8 +84,15 @@ with entry {
     if os.environ.get("JACH_ADMIN_ONLY", "") == "1" {
         card = f"Task T01: {spec['title']}\nGoal: {spec['goal']}";
         fix = takeover(log, admin or "codex", project_dir, card, "Nothing is written yet; the project is the unchanged template.", port, spec["actions"]);
-        print("RESULT", spec["id"], "reference=" + ("ok:" + str(fix["attempts"]) if fix["ok"] else "failed"));
+    print("RESULT", spec["id"], "reference=" + ("ok:" + str(fix["attempts"]) if fix["ok"] else "failed"));
         sys.exit(0);
+    }
+    if base and not resume {
+        # A new action must fail on the app before the change; one that passes already checks nothing (a fault in the spec).
+        before = run_actions(project_dir, port, spec["actions"]);
+        early = [r["name"] for r in before if r["name"] in spec["new_actions"] and r["status"] == "ok"];
+        log.event("baseline", "harness", {"new_actions_passing": early});
+        if early { print(f"warning: these new actions already pass before the change, so they check nothing: {', '.join(early)}"); }
     }
     out = run_project(spec, project_dir, run_dir, log, server, opts);
     log.event("run", "harness", {"outcome": out["outcome"], "turns": out["turns"]});
@@ -79,5 +113,11 @@ with entry {
         tests_out = f"{len([v for v in st['rows'].values() if v == 'passed'])}/{len(test_blocks(project_dir))}";
     }
     log.event("run", "harness", {"tests": tests_out});
+    # Optional: a model uses the app in a browser and writes review.md. A note for people; the outcome above stands.
+    if os.environ.get("JACH_REVIEW", "") {
+        works = review(project_dir, run_dir, spec["goal"], port, os.environ["JACH_REVIEW"]);
+        log.event("review", "harness", {"model": os.environ["JACH_REVIEW"], "works": works});
+        print(f"review: {works} ({run_dir}/review.md)");
+    }
     print("RESULT", spec["id"], "harness=" + out["outcome"], "browser=" + ("passed" if passed else "failed"), "tests=" + tests_out, "turns=" + str(out["turns"]));
 }

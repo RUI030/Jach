@@ -1,6 +1,6 @@
 {
   "id": "level5-splitter",
-  "level": 5,
+  "level": 4,
   "difficulty": "hard",
   "title": "Group expense splitter",
   "inspired_by": ["spliit-app/spliit"],

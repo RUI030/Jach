@@ -24,18 +24,30 @@ def plan_problems(project_dir: str, tasks: list[dict], actions: list[dict]) -> l
         if n not in owned { out.append(f"`{n}` is declared without a body but no task implements it"); }
         elif len(owned[n]) > 1 { out.append(f"`{n}` is in more than one task: {', '.join(owned[n])}"); }
     }
+    ids = [t["id"] for t in tasks];
+    at: list[int] = [];
     for a in actions {
         who = [t["id"] for t in tasks if a["name"] in t["actions"]];
         if not who { out.append(f"action \"{a['name']}\" belongs to no task"); }
         elif len(who) > 1 { out.append(f"action \"{a['name']}\" is in more than one task: {', '.join(who)}"); }
+        else {
+            # Actions run in list order on one app, each on the data the earlier ones left.
+            k = ids.index(who[0]);
+            later = [actions[i]["name"] for (i, j) in enumerate(at) if j > k];
+            if later { out.append(f"action \"{a['name']}\" is listed after \"{later[0]}\" and runs on the data it left, so its task {who[0]} cannot come before {[t['id'] for t in tasks if later[0] in t['actions']][0]}"); }
+            at.append(k);
+            continue;
+        }
+        at.append(-1);
     }
+
     return out;
 }
 
 """The task list as text, one task per line."""
 def list_text(tasks: list[dict]) -> str {
     if not tasks { return "Tasks: (none)"; }
-    rows = [f"  {t['id']}: {t['title']}  implements: {', '.join(t['implements']) or '-'}  after: {', '.join(t['depends_on']) or '-'}  actions: {', '.join(t['actions']) or '-'}" for t in tasks];
+    rows = [f"  {t['id']}: {t['title']}" + (" (done in an earlier run)" if t.get("done") else "") + f"  implements: {', '.join(t['implements']) or '-'}  after: {', '.join(t['depends_on']) or '-'}  actions: {', '.join(t['actions']) or '-'}" for t in tasks];
     return "Tasks:\n" + "\n".join(rows);
 }
 
@@ -73,6 +85,7 @@ def add_task(project_dir: str, tasks: list[dict], args: dict, actions: list[dict
 def drop_task(project_dir: str, tasks: list[dict], args: dict, actions: list[dict]) -> dict {
     tid = str(args.get("id", "")).strip();
     if tid not in [t["id"] for t in tasks] { return {"ok": False, "text": f"failed: no task {tid}.\n" + list_text(tasks)}; }
+    if [t for t in tasks if t["id"] == tid and t.get("done")] { return {"ok": False, "text": f"failed: {tid} was done in an earlier run; add a new task for the change."}; }
     users = [t["id"] for t in tasks if tid in t["depends_on"]];
     if users { return {"ok": False, "text": f"failed: {', '.join(users)} depend on {tid}; drop them first."}; }
     tasks[:] = [t for t in tasks if t["id"] != tid];
@@ -84,27 +97,31 @@ def named_in(body: str, names: list[str]) -> list[str] {
     return [n for n in names if re.search(r"\b" + re.escape(n) + r"\b", body)];
 }
 
-"""What still keeps the Tests phase from passing, as short lines; `required` are the functions to test.
-Runs the suite only when everything else holds, since every test must fail while no body exists."""
-def tests_problems(project_dir: str, required: list[str]) -> list[str] {
+"""What still keeps the Tests phase from passing, as short lines. `required` are the functions to test;
+`before` maps each test that existed when the session began to its text (empty on a new app); `retired` are tests the request drops.
+A new or changed test must fail now; an old test left as it was must still pass. The suite runs only when everything else holds."""
+def tests_problems(project_dir: str, required: list[str], before: dict = {}, retired: list[str] = []) -> list[str] {
     blocks = test_blocks(project_dir);
     out: list[str] = [];
-    if not blocks { return ["no test yet: write `test \"name\" { ... }` blocks in a .test.jac file"]; }
+    if not blocks and not before { return ["no test yet: write `test \"name\" { ... }` blocks in a .test.jac file"]; }
+    out += [f"test \"{b['name']}\" is retired by this request; delete it" for b in blocks if b["name"] in retired];
     out += [f"test \"{b['name']}\" is in {b['file']}; tests go in .test.jac files" for b in blocks if not b["file"].endswith(".test.jac")];
     named = [n for b in blocks for n in named_in(b["body"], required)];
     out += [f"`{n}` is called in no test" for n in required if n not in named];
     gave = [n for n in required if n not in missing_bodies(project_dir, required)];
     if gave { out.append(f"these have bodies now: {', '.join(gave)}; write no bodies in this phase, put the `;` back"); }
-    if out { return out; }
+    if out or not blocks { return out; }
+    fresh = [b["name"] for b in blocks if before.get(b["name"]) != b["body"]];
     s = run_suite(project_dir);
     if not s["ran"] { return [not_ran_text(s, "no tests found")]; }
-    out += [f"test \"{k}\" passes already; with no bodies written it tests nothing, so make it check what the description promises" for (k, v) in s["rows"].items() if v == "passed"];
+    out += [f"test \"{k}\" passes already; before the code is written it tests nothing, so make it check what the description promises" for k in fresh if s["rows"].get(k) == "passed"];
+    out += [f"test \"{k}\" fails now though you did not change it; if this request changes what it tests, rewrite it, otherwise it must still pass" for (k, v) in s["rows"].items() if k not in fresh and v != "passed"];
     return out;
 }
 
 """Which task's tests each test is: the first task in plan order after which every function it calls has a body.
 `order` is [(task id, implements)] in plan order. Returns {task id: [test names]}."""
-def assign_tests(project_dir: str, order: list[tuple]) -> dict {
+def assign_tests(project_dir: str, order: list[tuple], only: list[str] | None = None) -> dict {
     owner: dict = {};
     for (tid, impl) in order { for n in impl { owner.setdefault(n, tid); } }
     ids = [tid for (tid, impl) in order];
@@ -112,8 +129,10 @@ def assign_tests(project_dir: str, order: list[tuple]) -> dict {
     if not ids { return out; }
     names = list(owner.keys());
     for b in test_blocks(project_dir) {
+        if only is not None and b["name"] not in only { continue; }
         at = [ids.index(owner[n]) for n in named_in(b["body"], names)];
-        out[ids[max(at) if at else 0]].append(b["name"]);
+        # A test that names none of the tasks' functions: the first task on a new app, the last one on a change.
+        out[ids[max(at) if at else (0 if only is None else len(ids) - 1)]].append(b["name"]);
     }
     return out;
 }

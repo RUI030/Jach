@@ -1,6 +1,6 @@
 {
   "id": "level5-survey-any",
-  "level": 5,
+  "level": 4,
   "difficulty": "hard",
   "title": "Survey builder",
   "inspired_by": ["formbricks/formbricks"],

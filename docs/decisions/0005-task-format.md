@@ -128,4 +128,4 @@ After the session:
 
 - **Each test belongs to one task:** the first task, in plan order, after which every function the test calls has a body. Its card lists them under `Done when` ("these tests pass"), and the finished tasks' tests run again at each later submit.
 - **`.test.jac` files are frozen.** A write or edit to one in a task session is refused. Only the admin may fix a test, and only a wrong one.
-- Tests run on a fresh copy of the project, so every run starts with no stored data. The run's result line reports the whole suite (`tests=passed/total`).
+- Tests run on a fresh copy of the project, and each test starts with no stored data (checked on 0.36.1: a node one test adds is not seen by the next, with or without `JAC_TEST_JOBS=0`). An earlier card said the tests of one run share data; on level5-splitter that led Haiku to write a frozen test that no correct body can pass. The run's result line reports the whole suite (`tests=passed/total`).

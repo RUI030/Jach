@@ -1,10 +1,17 @@
 """The small model: exact prompt rendering, raw completion, our own tool-call parser (decision 0011)."""
 import json;
 import re;
+import time;
 import from urllib.request { Request, urlopen }
 
+"""POST to the model server. A timeout or a dropped connection is retried three times, after 10, 30 and 90 seconds,
+so a busy or restarting server does not end the run; the fourth failure is raised."""
 def post(url: str, body: dict) -> dict {
     req = Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"});
+    for wait_s in [10, 30, 90] {
+        try { return json.loads(urlopen(req, timeout=600).read()); }
+        except (OSError, TimeoutError) as e { print(f"    model server: {e}; retrying in {wait_s} s"); time.sleep(wait_s); }
+    }
     return json.loads(urlopen(req, timeout=600).read());
 }
 

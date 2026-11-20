@@ -1,0 +1,11 @@
+{
+ "id": "change-order-empty-cart",
+ "base": "level4-order",
+ "kind": "bug fix",
+ "title": "No order from an empty cart",
+ "goal": "Bug: clicking \"Place order\" with an empty cart stores an order of $0. Fix it: with an empty cart, Place order stores nothing and the page shows \"Cart is empty\". The server must refuse an order with no items too, not only the page.",
+ "actions": [
+  {"name": "empty order refused", "steps": [["open", "/"], ["expect", "Order 1: $16"], ["click", "Place order"], ["expect", "Cart is empty"], ["expect_not", "Order 2"]]}
+ ],
+ "retire": []
+}

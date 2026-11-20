@@ -17,7 +17,8 @@ def system_text(version: str, phase: str = "task") -> str {
             "tests": "You write the unit tests of a Jac web app with Jac {version}, before any function body exists. "
                      + "The tests are frozen after this phase, and each task is built until its tests pass, so test what each description promises. "
                      + "The card says which functions to test and, under `Done when`, what submit checks.",
-            "task": "You build one task of a Jac web app with Jac {version}. The task card says what to build and, under `Done when`, what submit checks."}[phase].replace("{version}", version);
+            "task": "You build one task of a Jac web app with Jac {version}. The task card says what to build and, under `Done when`, what submit checks. "
+                    + "The page is built from the jac-shadcn components in components/ui; Button and Card are there. For another one, such as an input, a select or a dialog, call install with kind shadcn."}[phase].replace("{version}", version);
     tools = PHASE_TOOLS[phase];
     changes = [t for t in (CHANGES + PLANS) if t in tools];
     runs = [t for t in RUNS if t in tools];
@@ -25,11 +26,9 @@ def system_text(version: str, phase: str = "task") -> str {
         + "You may make several tool calls in one reply; they run in order. "
         + f"A failed {' or '.join(changes)} stops the reply, and the calls after it are not run. "
         + f"{', '.join(runs)} " + ("each end" if len(runs) > 1 else "ends") + " a reply: no call after it runs.\n"
-        + "Use list and read to see the project files. Fix the error shown first. When " + {"plan": "the plan", "tests": "the tests", "task": "the task"}[phase] + " is done, call submit.\n\n"
+        + "Use list and read to see the project files. When a result shows an error, fix that error before anything else. When " + {"plan": "the plan", "tests": "the tests", "task": "the task"}[phase] + " is done, call submit.\n\n"
         + guide_text_for(version, TUNED) + "\n"
-        + skill_list() + "\n"
-        + f"What changed in this version: guide(topic=\"community/release_notes/jaclang\", section=\"jaclang {version}\"); "
-        + "removed or renamed syntax: guide(topic=\"community/breaking-changes\").\n\n"
+        + skill_list() + "\n\n"
         + (pitfalls_text() + "\n\n" if not TUNED else "")
         + reserved_text() + ". This list comes from the installed compiler and wins over any guide.";
 }
@@ -49,6 +48,8 @@ def guide_text_for(version: str, tuned: bool) -> str {
 def pitfalls_text -> str {
     body = section_text("jac-core-cheatsheet", "Pitfalls");
     body = body[body.find("## Pitfalls"):] if "## Pitfalls" in body else body;
+    # The reserved-word list below comes from the compiler; a guide line about reserved words could contradict it.
+    body = "\n".join([ln for ln in body.split("\n") if "reserved keywords" not in ln.lower()]);
     return ("Common mistakes, from guide jac-core-cheatsheet:\n" + body.replace("## Pitfalls", "").strip()) if body else "";
 }
 
@@ -89,6 +90,8 @@ walker Session {
     has tasks: list[dict] = [];
     has tests: list[str] = [];  # tests submit runs in a task: the task's own and the finished tasks'
     has frozen: bool = False;  # .test.jac files were written in the Tests phase and cannot change
+    has before_tests: dict = {};  # Tests session: the tests that existed when it began, name to text
+    has retired: list[str] = [];  # Tests session: tests the request drops
 
     """Build the messages for the next request. Each reply's calls are grouped; calls that did not
     succeed are folded to one line, except those of the newest reply."""
@@ -161,7 +164,7 @@ walker Session {
             return res;
         }
         if call["tool"] == "submit" and res["status"] == "ok" and self.phase == "tests" {
-            probs = tests_problems(self.project_dir, self.implements);
+            probs = tests_problems(self.project_dir, self.implements, self.before_tests, self.retired);
             if probs {
                 return {"status": "failed", "target": "tests", "code": "TESTS", "message": probs[0][:120],
                         "text": "check: clean, but the tests are not done:\n" + "\n".join(["  " + p for p in probs])};

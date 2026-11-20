@@ -1,0 +1,13 @@
+{
+ "id": "level6-private-bookmarks",
+ "level": 6,
+ "difficulty": "hard",
+ "title": "Bookmarks per user",
+ "goal": "Turn the page into a bookmark list where each user signs in and keeps their own bookmarks. Signed out, the page shows a text input with the placeholder \"Email\", one with the placeholder \"Password\", a button labelled \"Sign up\" and a button labelled \"Log in\"; a failed log in shows \"Wrong email or password\". Signed in, it shows \"Signed in as EMAIL\", a button labelled \"Log out\", a text input with the placeholder \"Name\", one with the placeholder \"Link\", a button labelled \"Save\", the count \"Bookmarks: N\", and each stored bookmark as \"NAME - LINK\" with a button labelled \"Delete NAME\". Save stores a bookmark for that user and clears both inputs; Delete removes it. Another user never sees them. Bookmarks are `Bookmark` nodes with fields `name: str` and `link: str`, connected to the signed-in user's root. You may remove the Ping button.",
+ "writes": [],
+ "actions": [
+  {"name": "save two and delete one", "steps": [["open", "/"], ["fill", "Email", "cy@example.com"], ["fill", "Password", "cy-pass-123"], ["click", "Sign up"], ["expect", "Signed in as cy@example.com"], ["expect", "Bookmarks: 0"], ["fill", "Name", "Jac"], ["fill", "Link", "https://jac-lang.org"], ["click", "Save"], ["expect", "Jac - https://jac-lang.org"], ["fill", "Name", "News"], ["fill", "Link", "https://news.example"], ["click", "Save"], ["expect", "Bookmarks: 2"], ["click", "Delete News"], ["expect_not", "News - https://news.example"], ["expect", "Bookmarks: 1"], ["click", "Log out"]]},
+  {"name": "another user starts empty", "steps": [["open", "/"], ["fill", "Email", "dee@example.com"], ["fill", "Password", "dee-pass-123"], ["click", "Sign up"], ["expect", "Bookmarks: 0"], ["expect_not", "Jac - https://jac-lang.org"], ["click", "Log out"]]},
+  {"name": "bookmarks are kept", "steps": [["open", "/"], ["fill", "Email", "cy@example.com"], ["fill", "Password", "cy-pass-123"], ["click", "Log in"], ["expect", "Bookmarks: 1"], ["expect", "Jac - https://jac-lang.org"]]}
+ ]
+}

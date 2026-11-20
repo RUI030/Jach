@@ -1,0 +1,13 @@
+{
+ "id": "level5-shop-pages",
+ "level": 5,
+ "difficulty": "hard",
+ "title": "Shop with product pages and a cart page",
+ "goal": "Turn the app into a small shop over several pages. The server sells three products: \"Pen\" for 2, \"Notebook\" for 5 and \"Bag\" for 20. Every page shows, at the top, a link labelled \"Cart (N)\" to `/cart`, where N is the number of items in the cart, and a link labelled \"Shop\" to `/`. The home page `/` lists the products, each as a link labelled \"View NAME\" to the product's own page at `/products/<id>`, which shows \"NAME: $PRICE\" and a button labelled \"Add to cart\" that adds one of it to the cart. Opening a product's address directly shows the same product. The cart page `/cart` lists each product in the cart as \"NAME xCOUNT\" and below them \"Total: $T\", or \"Your cart is empty\" when it is empty. Products are `Product` nodes connected to root, with fields `name: str` and `price: int`, created the first time they are needed and never duplicated; the cart is a `CartLine` node per product in it, connected to root, with fields `name: str` and `count: int`. You may remove the Ping button.",
+ "writes": [],
+ "actions": [
+  {"name": "add from product pages", "steps": [["open", "/"], ["expect", "Cart (0)"], ["click", "View Notebook"], ["expect_url", "/products/"], ["expect", "Notebook: $5"], ["click", "Add to cart"], ["click", "Add to cart"], ["expect", "Cart (2)"], ["reload"], ["expect", "Notebook: $5"], ["click", "Shop"], ["click", "View Pen"], ["click", "Add to cart"], ["expect", "Cart (3)"]]},
+  {"name": "cart page", "steps": [["open", "/cart"], ["expect", "Notebook x2"], ["expect", "Pen x1"], ["expect", "Total: $12"], ["click", "Shop"], ["expect", "View Bag"]]},
+  {"name": "cart is kept", "steps": [["open", "/cart"], ["expect", "Total: $12"], ["expect", "Cart (3)"]]}
+ ]
+}
