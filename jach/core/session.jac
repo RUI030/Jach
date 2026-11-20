@@ -60,6 +60,7 @@ glob STEP_TOKENS = 32000;
 glob TEMPERATURE = float(os.environ.get("JACH_TEMPERATURE", "0.6"));  # setting: at 0.2 JacLLM (1113 adapter) loops inside <think> and never closes it; 0.6 is its README's eval setting
 glob REPLY_TOKENS = 16384;  # one reply; a model that thinks first (JacLLM) used 4096 on thinking alone and was cut off before its call
 glob TEACHER_REPLIES = 6;  # replies with a change, plan or run call a teacher may write in one turn at the wheel; reading is not counted
+glob MAX_READ_REPLIES = 8;  # student replies in a row that only read before the teacher takes over (or the session stalls)
 glob TEACHER_READS = 12;  # replies that only read (guide, read, search) a teacher may write in one turn: reads are free up to this
 glob TEACHER_ROUNDS = 2;  # times a session may hand over to the teacher
 
@@ -230,6 +231,7 @@ walker Session {
         rounds = 0;
         reads_left = 0;
         seen: list[str] = [];  # the student's failed calls, as tool|code|message, newest last
+        idle = 0;  # the student's replies in a row that only read
         while self.n < MAX_TURNS {
             acting = "teacher" if teacher_left > 0 else "model";
             msgs = self.view();
@@ -297,6 +299,12 @@ walker Session {
             }
             # A reply cut off at the token cap: the next one from this prompt almost always loops too (JacLLM pilot, 2026-11-20).
             if not reason and acting == "model" and not calls and out["truncated"] { reason = "cut-off"; }
+            # Reading without end: with thinking off, JacLLM read guides for all 40 replies of a Plan and never wrote
+            # (level2-todo, 2026-11-20); guide misses do not count as failures, so no other rule fired.
+            if acting == "model" and batch {
+                idle = idle + 1 if all([t["tool"] in READS for t in batch]) else 0;
+                if not reason and idle >= MAX_READ_REPLIES { reason = "reads-only"; idle = 0; }
+            }
             if self.outcome == "passed" { break; }
             if acting == "teacher" {
                 # Reading the guides before writing is what the system text asks; it uses the read allowance, not the work one
@@ -318,6 +326,7 @@ walker Session {
                 rounds += 1;
                 teacher_left = TEACHER_REPLIES;
                 reads_left = TEACHER_READS;
+                idle = 0;
                 self.log.event("takeover", "harness", {"rule": reason, "round": rounds, "id": batch[-1]["mid"] if batch else ""});
                 reason = "";
             }
