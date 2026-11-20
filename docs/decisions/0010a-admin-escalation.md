@@ -40,3 +40,15 @@ flowchart LR
 ## Training data
 
 Rules are in 0006 section 6 and 0012 section 4: the admin's fix becomes an ordinary assistant turn, replayed as small-model tool calls; hints and `stuck` calls are removed from every rendered view.
+
+## Teacher takeover (decided 2026-11-20)
+
+The trajectories are written by JacLLM, the student. Claude has three jobs only: watch for loops, decide when a new session starts, and take over the replies the student keeps getting wrong. This section is the third; the first two are the supervisor, still to build.
+
+- **When.** Where the student would stall in a session (five failures, or the context over the step limit), the session does not end; the teacher takes the wheel. `JACH_TEACHER` names the teacher's model server; `tools/claude_server.py` serves a Claude model there.
+- **Same context.** The harness renders the same view into the same prompt and sends it to the teacher. The teacher sees where the student struggled. It is told only to continue the transcript as its assistant, never that it is a teacher.
+- **Hand back.** The teacher writes replies until one has no failed call and a check in it passes (`test`, `browse` or `submit`); a passing `submit` ends the task. Then the student's failure count is reset and the student writes the next reply. The student is not told either: in its history the teacher's replies are its own.
+- **Limits.** Up to 6 replies per takeover and 2 takeovers per session. A teacher that does not get a check to pass ends the session as stalled (`teacher`).
+- **Log.** Each reply event carries its actor, `model` or `teacher`; `takeover` and `handback` events mark the switches. Nothing else in the rendered views tells them apart. `samples.jac` keeps the actor as metadata and weights a teacher's reply like any other.
+- **Not the teacher's job: a wrong frozen test.** The teacher works through the same tools, so a `.test.jac` stays frozen for it too. If it could edit a test, the student's history would hold a successful test edit, and training would teach the habit the freeze exists to prevent. A wrong test is fixed outside the history by the admin or the supervisor (as 0012 section 4 drops admin hints from samples); level5-splitter run 20261119-235829 is the first such case.
+- The older Takeover rung above (the admin edits files with its own tools until the gate passes) stays for that and for anything the teacher cannot do; its edits are not in the student's history.

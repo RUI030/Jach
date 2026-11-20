@@ -5,7 +5,7 @@ Settings (environment): JACH_MODEL_SERVER, JACH_PORT, JACH_PLAN=1 (plan first wh
 JACH_RESUME=<run dir> (continue that run's project and task list),
 JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
-JACH_ATTEMPTS (sessions per task, default 2), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
+JACH_ATTEMPTS (sessions per task, default 2), JACH_TEACHER=<model server URL> (where the student would stall, that server writes the next replies until one passes a check; tools/claude_server.py serves a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
 import os;
 import json;
 import sys;
@@ -74,12 +74,13 @@ with entry {
     port = int(os.environ.get("JACH_PORT", "8795"));
     admin = os.environ.get("JACH_ADMIN", "");
     opts = {"plan": os.environ.get("JACH_PLAN", "") == "1", "resume": bool(resume), "feedback": os.environ.get("JACH_BROWSER_FEEDBACK", "1") == "1",
-            "dry": os.environ.get("JACH_DRY", "") == "1", "port": port, "admin": admin};
+            "dry": os.environ.get("JACH_DRY", "") == "1", "port": port, "admin": admin,
+            "teacher": os.environ.get("JACH_TEACHER", "")};
 
     log = RunLog(run_dir=run_dir);
     log.meta({"run": run_id, "jac": jac_version(), "model_server": server, "limits": {"failures": 5, "turns": 40, "step_tokens": 32000, "attempts": MAX_ATTEMPTS}, "fold": "failures-only"});
     log.event("run", "harness", {"requirement": spec["goal"], "task_spec": spec["id"],
-              "settings": {"tuned": os.environ.get("JACH_TUNED", "0") == "1", "plan": opts["plan"], "resume": resume, "dry": opts["dry"], "browser_feedback": opts["feedback"]}});
+              "settings": {"teacher": opts["teacher"], "tuned": os.environ.get("JACH_TUNED", "0") == "1", "plan": opts["plan"], "resume": resume, "dry": opts["dry"], "browser_feedback": opts["feedback"]}});
     print(f"run {run_id}");
     if os.environ.get("JACH_ADMIN_ONLY", "") == "1" {
         card = f"Task T01: {spec['title']}\nGoal: {spec['goal']}";

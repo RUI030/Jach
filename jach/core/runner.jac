@@ -158,7 +158,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         pt +>:Has:+> Step(kind="plan");
         new = spec.get("new_actions", order);
         w = pt spawn Session(server=server, log=log, project_dir=project_dir, sid="PLAN", phase="plan", intro=plan_intro(spec),
-                             actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port);
+                             actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
         turns += w.n;
         pt.status = "passed" if w.outcome == "passed" else "stalled";
         log.event("plan", "harness", {"outcome": w.outcome, "tasks": w.tasks});
@@ -188,7 +188,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         f +>:Has:+> tt;
         tt +>:Has:+> Step(kind="tests");
         w = tt spawn Session(server=server, log=log, project_dir=project_dir, sid="TESTS", phase="tests", intro=tests_intro(spec, required, retired),
-                             before_tests=before, retired=retired, dry=opts["dry"], port=port);
+                             before_tests=before, retired=retired, dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
         turns += w.n;
         tt.status = "passed" if w.outcome == "passed" else "stalled";
         log.event("tests", "harness", {"outcome": w.outcome, "tests": [b["name"] for b in test_blocks(project_dir)]});
@@ -231,7 +231,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             w = t spawn Session(server=server, log=log, project_dir=project_dir, sid=f"{t.tid}-{t.attempts}",
                                 intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order), actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] else []),
                                 tests=t.tests + [n for d in done for n in d.tests], frozen=frozen,
-                                dry=opts["dry"], port=port);
+                                dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
             turns += w.n;
             card = w.card;
             if w.outcome == "passed" { t.status = "passed"; break; }

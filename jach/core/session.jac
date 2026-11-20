@@ -57,6 +57,8 @@ glob TUNED = os.environ.get("JACH_TUNED", "0") == "1";  # setting: 1 for a model
 glob MAX_FAILURES = 5;
 glob MAX_TURNS = 40;
 glob STEP_TOKENS = 32000;
+glob TEACHER_REPLIES = 6;  # replies a teacher may write in one turn at the wheel
+glob TEACHER_ROUNDS = 2;  # times a session may hand over to the teacher
 
 """One folded line for a turn (decision 0007 section 3)."""
 def fold_line(t: dict) -> str {
@@ -81,6 +83,7 @@ walker Session {
     has actions: list[dict] = [];
     has port: int = 8795;
     has dry: bool = False;
+    has teacher: str = "";  # model server of the teacher; empty: none, a stall ends the session
     has seen: list[str] = [];
     has system: str = "";
     has shown: list[dict] = [];
@@ -218,20 +221,25 @@ walker Session {
         here.status = "active";
         self.log.at({"step": here.kind});
         prev: Turn | None = None;
+        # Teacher (decided 2026-11-20): where the student would stall, the teacher writes the next replies from the same prompt,
+        # until one of its replies passes a check; then the student goes on. Neither is told; only the log's actor says who wrote a reply.
+        teacher_left = 0;
+        rounds = 0;
         while self.n < MAX_TURNS {
+            acting = "teacher" if teacher_left > 0 else "model";
             msgs = self.view();
             prompt = render(self.server, msgs, schemas_for(PHASE_TOOLS[self.phase]));
             rseq = self.log.event("request", "harness", {"shown": self.shown, "prompt_chars": len(prompt)});
             self.log.prompt(rseq, prompt);
             retry = len(self.turns) > 0 and self.turns[-1]["status"] != "ok";
-            out = complete(self.server, prompt, 4096, 0.7 if retry else 0.2, self.dry);
+            out = complete(self.teacher if acting == "teacher" else self.server, prompt, 4096, 0.7 if retry else 0.2, self.dry);
             self.n += 1;
             parsed = parse_calls(out["text"]);
             calls = parsed["calls"];
             error = parsed["error"];
             if not calls and is_repeating(out["text"]) { error = "the reply repeated itself until cut off. Write only what the task asks"; }
             elif not calls and out["truncated"] { error = "the reply was cut off. Write less in one reply"; }
-            self.log.event("reply", "model", {"id": f"m{self.n}", "raw": out["text"], "calls": calls, "error": error, "prompt_tokens": out["prompt_tokens"], "out_tokens": out["out_tokens"]});
+            self.log.event("reply", acting, {"id": f"m{self.n}", "raw": out["text"], "calls": calls, "error": error, "prompt_tokens": out["prompt_tokens"], "out_tokens": out["out_tokens"]});
             # Calls run in order. A failed change stops the reply; nothing runs after a run call.
             batch: list[dict] = [];
             stop = "";
@@ -263,7 +271,7 @@ walker Session {
                 node_t = Turn(mid=t["mid"], tool=t["tool"], target=t["target"], status=t["status"], code=t["code"], message=t["message"]);
                 if prev is None { here +>:Has:+> node_t; } else { prev +>:Then:+> node_t; }
                 prev = node_t;
-                print(f"  {fold_line(t)}");
+                print(f"  {fold_line(t)}" + ("   (teacher)" if acting == "teacher" else ""));
             }
             print(f"    [{out['prompt_tokens']} in, {out['out_tokens']} out]");
 
@@ -275,11 +283,29 @@ walker Session {
                 }
                 # A miss in the docs, or a failed check the model ran on its own (test, browse), is not a failed attempt at the task.
                 if t["status"] == "not-run" or t["tool"] in ["guide", "guide_search", "test", "browse"] { continue; }
+                if acting == "teacher" { continue; }
                 here.failures += 1;
                 if here.failures >= MAX_FAILURES { reason = "failures"; break; }
             }
             if self.outcome == "passed" { break; }
-            if not reason and out["prompt_tokens"] >= STEP_TOKENS { reason = "step-tokens"; }
+            if acting == "teacher" {
+                teacher_left -= 1;
+                # Handed back once a teacher reply has no failed call and a check in it passes (test, browse or submit).
+                clean = batch and all([t["status"] in ["ok", "not-run"] for t in batch]);
+                if clean and [t for t in batch if t["tool"] in RUNS and t["status"] == "ok"] {
+                    teacher_left = 0;
+                    here.failures = 0;
+                    self.log.event("handback", "harness", {"id": f"m{self.n}", "round": rounds});
+                } elif teacher_left == 0 { reason = "teacher"; }
+            }
+            # The server's count, or about four characters a token when the server does not count (a Claude teacher).
+            if not reason and max(out["prompt_tokens"], len(prompt) // 4) >= STEP_TOKENS { reason = "step-tokens"; }
+            if reason and reason != "teacher" and self.teacher and rounds < TEACHER_ROUNDS {
+                rounds += 1;
+                teacher_left = TEACHER_REPLIES;
+                self.log.event("takeover", "harness", {"rule": reason, "round": rounds, "id": batch[-1]["mid"] if batch else ""});
+                reason = "";
+            }
             if reason {
                 here.status = "stalled";
                 self.outcome = "stalled:" + reason;
