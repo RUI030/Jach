@@ -52,7 +52,7 @@ glob SCHEMAS: list[dict] = [
         {"packages": param("Package names separated by spaces, such as `requests>=2.31`, or shadcn component names such as `input select`"), "kind": param("python, npm or shadcn")}),
     tool("test", "Given nothing, run every test block in the project; given a test name, run only that test; given a path, run only the tests of that file. Each test starts with no stored data. Return passed or failed per test and, for the first failure, the line it stopped at and the assertion error.",
         {"name": param("Optional: the name of one test, as written in `test \"name\" { }`"), "path": param("Optional: a Jac file whose tests to run")}),
-    tool("browse", "Given steps, one per line, start a fresh copy of the app with no stored data, run the steps in a headless browser, then stop it. Steps: `open /path`, `click <label>`, `fill <label> | <text>`, `press <key>`, `wait <seconds>`, `expect <text>`, `expect_not <text>`, `expect_url <path start>`, `reload`; a label is the visible text or placeholder of an element. Return each step with ok, or the first failed step with the page's text and any console error.",
+    tool("browse", "Given steps, one per line or separated by `; `, start a fresh copy of the app with no stored data, run the steps in a headless browser, then stop it. Steps: `open /path`, `click <label>`, `fill <label> | <text>`, `press <key>`, `wait <seconds>`, `expect <text>`, `expect_not <text>`, `expect_url <path start>`, `reload`; a label is the visible text or placeholder of an element. Return each step with ok, or the first failed step with the page's text and any console error.",
         {"steps": param("The steps, one per line, such as `open /` then `click Like` then `expect Likes: 1`")}),
     tool("add_task", "Given an id, a title, a goal, the declared functions the task writes or changes, the earlier tasks it needs, and the browser actions it delivers, add the task to the plan. Return the task list and what the plan still lacks.",
         {"id": param("A short id, such as T01"), "title": param("A few words, such as Add an item"),
@@ -124,7 +124,8 @@ def schemas_for(names: list[str]) -> list[dict] {
 """Browser steps from the model's text, one per line, as [verb, argument] or [fill, label, text]. Empty `error` means they parsed."""
 def parse_steps(text: str) -> dict {
     steps: list[list[str]] = [];
-    for ln in [x.strip() for x in text.strip().split("\n") if x.strip()] {
+    # One step per line, or several on a line separated by "; ", as the task card writes an action.
+    for ln in [x.strip() for x in re.split(r"\n|; ", text.strip()) if x.strip()] {
         verb = ln.split(" ")[0].strip().lower().rstrip(":");
         arg = ln[len(ln.split(" ")[0]):].strip();
         if verb not in STEP_VERBS { return {"steps": [], "error": f"`{ln}`: a step starts with one of {', '.join(STEP_VERBS)}"}; }

@@ -21,7 +21,8 @@ def changed_files(before: dict, after: dict) -> list[str] {
 
 """One browser action as one line: its name and its steps."""
 def action_line(a: dict) -> str {
-    return f"  {a['name']}: " + "; ".join([" ".join(s) for s in a["steps"]]);
+    # Written the way the browse tool takes steps, so a step can be copied into it as it is.
+    return f"  {a['name']}: " + "; ".join([(f"fill {s[1]} | {s[2]}" if s[0] == "fill" and len(s) > 2 else " ".join(s)) for s in a["steps"]]);
 }
 
 """The checks submit runs, in order, as the card's `Done when` list (the same order as tools.run_tool and Session.act).
@@ -36,7 +37,7 @@ def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], wi
     if with_actions and t.actions {
         mine = [a["name"] for a in t.actions];
         rows.append("these browser actions pass, run in this order on one fresh copy of the app, each on the data the ones before it left; the server restarts before the last one:\n"
-            + "\n".join([("   " + action_line(a)) if a["name"] in mine else f"   {a['name']}: (a finished task's action)" for a in in_order(t.actions + earlier, order)]));
+            + "\n".join([("   " + action_line(a)) + ("" if a["name"] in mine else " (from a finished task)") for a in in_order(t.actions + earlier, order)]));
     } elif with_actions and earlier { rows.append("the finished tasks' actions still pass: " + ", ".join([a["name"] for a in in_order(earlier, order)])); }
     return "Done when (submit checks these in order and stops at the first that fails):\n" + "\n".join([f"  {i + 1}. {r}" for (i, r) in enumerate(rows)]);
 }
