@@ -82,6 +82,9 @@ def add_task(project_dir: str, tasks: list[dict], args: dict, actions: list[dict
     if not tid or not title or not goal { return {"ok": False, "text": "failed: id, title and goal are required."}; }
     if tid in [t["id"] for t in tasks] { return {"ok": False, "text": f"failed: task {tid} exists; drop_task it first to change it.\n" + list_text(tasks)}; }
     where = declared_names(project_dir);
+    # A walker's ability, such as load_board.ensure_columns, stands for its walker: the walker is the unit that gets a body
+    # (level4-kanban, 2026-11-20: the teacher named abilities and lost its last working reply to this refusal).
+    impl_names = list(dict.fromkeys([n.split(".")[0] if "." in n and n.split(".")[0] in where else n for n in impl_names]));
     unknown = [n for n in impl_names if n not in where];
     if unknown {
         return {"ok": False, "text": f"failed: not declared in any file: {', '.join(unknown)}. Declare it first. Declared: {', '.join(sorted(where.keys()))}"};
