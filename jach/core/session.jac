@@ -57,6 +57,9 @@ glob TUNED = os.environ.get("JACH_TUNED", "0") == "1";  # setting: 1 for a model
 glob MAX_FAILURES = 5;
 glob MAX_TURNS = 40;
 glob STEP_TOKENS = 32000;
+# setting: sampling temperature. A model that thinks first loops inside <think> at 0.2 (JacLLM 1113: 0.2 never closed the think block in 8k tokens; 0.6 closed it in 0.5k to 1.4k).
+glob TEMPERATURE = float(os.environ.get("JACH_TEMPERATURE", "0.6"));
+glob MAX_REPLY_TOKENS = int(os.environ.get("JACH_MAX_TOKENS", "16384"));  # setting: one reply, thinking included (a model that thinks first needs room)
 
 """One folded line for a turn (decision 0007 section 3)."""
 def fold_line(t: dict) -> str {
@@ -224,7 +227,7 @@ walker Session {
             rseq = self.log.event("request", "harness", {"shown": self.shown, "prompt_chars": len(prompt)});
             self.log.prompt(rseq, prompt);
             retry = len(self.turns) > 0 and self.turns[-1]["status"] != "ok";
-            out = complete(self.server, prompt, 4096, 0.7 if retry else 0.2, self.dry);
+            out = complete(self.server, prompt, MAX_REPLY_TOKENS, 0.7 if retry else TEMPERATURE, self.dry);
             self.n += 1;
             parsed = parse_calls(out["text"]);
             calls = parsed["calls"];
