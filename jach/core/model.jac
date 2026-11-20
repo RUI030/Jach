@@ -1,4 +1,5 @@
 """The small model: exact prompt rendering, raw completion, our own tool-call parser (decision 0011)."""
+import os;
 import json;
 import re;
 import time;
@@ -17,7 +18,12 @@ def post(url: str, body: dict) -> dict {
 
 """Render messages and tools through the model's own chat template."""
 def render(server: str, messages: list[dict], tools: list[dict]) -> str {
-    return post(server + "/apply-template", {"messages": messages, "tools": tools})["prompt"];
+    prompt = post(server + "/apply-template", {"messages": messages, "tools": tools})["prompt"];
+    # JACH_THINK=0: a template that opens the reply with <think> gets an empty think block, so the model answers at once.
+    if os.environ.get("JACH_THINK", "1") == "0" and prompt.rstrip().endswith("<think>") {
+        prompt = prompt.rstrip() + "\n\n</think>\n\n";
+    }
+    return prompt;
 }
 
 def complete(server: str, prompt: str, max_tokens: int, temperature: float = 0.2, dry: bool = False) -> dict {
