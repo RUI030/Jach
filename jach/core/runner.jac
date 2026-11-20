@@ -236,6 +236,13 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             turns += w.n;
             card = w.card;
             if w.outcome == "passed" { t.status = "passed"; break; }
+            # Status comes from checks, not from who pressed submit: a session can stall right after the edit that
+            # fixed the task (level3-booking: the teacher's last allowed reply fixed the page, then the round ended).
+            if task_passes(project_dir, t, port, in_order(t.actions + [a for d in done for a in d.actions], order)) {
+                t.status = "passed";
+                t.note = f"passed the checks after attempt {t.attempts} ended ({w.outcome})";
+                break;
+            }
             # The last failure in the harness's own words: the tool, its error code and message.
             bad = [x for x in w.turns if x["status"] not in ["ok", "not-run"]];
             last = f"{bad[-1]['tool']} {bad[-1]['target']}: {bad[-1]['code']} {bad[-1]['message']}".strip()[:300] if bad else "none";
