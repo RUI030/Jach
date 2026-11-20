@@ -6,7 +6,7 @@ import from tree { Project, Feature, Task, Step, Has }
 import from log { RunLog }
 import from session { Session }
 import from tools { run_tool }
-import from check { missing_bodies, entry_of, open_endpoints, test_blocks }
+import from check { missing_bodies, entry_of, open_endpoints, test_blocks, endpoint_names }
 import from planning { assign_tests, named_in }
 import from commands { run_suite }
 import from browse { run_actions }
@@ -158,6 +158,8 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         f +>:Has:+> pt;
         pt +>:Has:+> Step(kind="plan");
         new = spec.get("new_actions", order);
+        # The testable functions that exist before Plan: the ones Plan adds must come without bodies (planning.plan_problems).
+        with open(os.path.join(project_dir, ".jach-before-plan"), "w") as fb { fb.write("\n".join(endpoint_names(project_dir))); }
         w = pt spawn Session(server=server, log=log, project_dir=project_dir, sid="PLAN", phase="plan", intro=plan_intro(spec),
                              actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
         turns += w.n;
