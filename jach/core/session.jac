@@ -57,6 +57,7 @@ glob TUNED = os.environ.get("JACH_TUNED", "0") == "1";  # setting: 1 for a model
 glob MAX_FAILURES = 5;
 glob MAX_TURNS = 40;
 glob STEP_TOKENS = 32000;
+glob TEMPERATURE = float(os.environ.get("JACH_TEMPERATURE", "0.6"));  # setting: at 0.2 JacLLM (1113 adapter) loops inside <think> and never closes it; 0.6 is its README's eval setting
 glob REPLY_TOKENS = 16384;  # one reply; a model that thinks first (JacLLM) used 4096 on thinking alone and was cut off before its call
 glob TEACHER_REPLIES = 6;  # replies a teacher may write in one turn at the wheel
 glob TEACHER_ROUNDS = 2;  # times a session may hand over to the teacher
@@ -233,7 +234,7 @@ walker Session {
             rseq = self.log.event("request", "harness", {"shown": self.shown, "prompt_chars": len(prompt)});
             self.log.prompt(rseq, prompt);
             retry = len(self.turns) > 0 and self.turns[-1]["status"] != "ok";
-            out = complete(self.teacher if acting == "teacher" else self.server, prompt, REPLY_TOKENS, 0.7 if retry else 0.2, self.dry);
+            out = complete(self.teacher if acting == "teacher" else self.server, prompt, REPLY_TOKENS, 0.7 if retry else TEMPERATURE, self.dry);
             self.n += 1;
             parsed = parse_calls(out["text"]);
             calls = parsed["calls"];
