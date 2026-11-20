@@ -59,7 +59,8 @@ glob MAX_TURNS = 40;
 glob STEP_TOKENS = 32000;
 glob TEMPERATURE = float(os.environ.get("JACH_TEMPERATURE", "0.6"));  # setting: at 0.2 JacLLM (1113 adapter) loops inside <think> and never closes it; 0.6 is its README's eval setting
 glob REPLY_TOKENS = 16384;  # one reply; a model that thinks first (JacLLM) used 4096 on thinking alone and was cut off before its call
-glob TEACHER_REPLIES = 6;  # replies a teacher may write in one turn at the wheel
+glob TEACHER_REPLIES = 6;  # replies with a change, plan or run call a teacher may write in one turn at the wheel; reading is not counted
+glob TEACHER_READS = 12;  # replies that only read (guide, read, search) a teacher may write in one turn: reads are free up to this
 glob TEACHER_ROUNDS = 2;  # times a session may hand over to the teacher
 
 """One folded line for a turn (decision 0007 section 3)."""
@@ -227,6 +228,7 @@ walker Session {
         # until one of its replies passes a check; then the student goes on. Neither is told; only the log's actor says who wrote a reply.
         teacher_left = 0;
         rounds = 0;
+        reads_left = 0;
         seen: list[str] = [];  # the student's failed calls, as tool|code|message, newest last
         while self.n < MAX_TURNS {
             acting = "teacher" if teacher_left > 0 else "model";
@@ -297,7 +299,10 @@ walker Session {
             if not reason and acting == "model" and not calls and out["truncated"] { reason = "cut-off"; }
             if self.outcome == "passed" { break; }
             if acting == "teacher" {
-                teacher_left -= 1;
+                # Reading the guides before writing is what the system text asks; it uses the read allowance, not the work one
+                # (first Codex Plan takeover, 2026-11-20: 4 of its 6 replies were guide calls and the plan was never submitted).
+                if batch and all([t["tool"] in READS for t in batch]) and reads_left > 0 { reads_left -= 1; }
+                else { teacher_left -= 1; }
                 # Handed back once a teacher reply has no failed call and a check in it passes (test, browse or submit).
                 clean = batch and all([t["status"] in ["ok", "not-run"] for t in batch]);
                 if clean and [t for t in batch if t["tool"] in RUNS and t["status"] == "ok"] {
@@ -312,6 +317,7 @@ walker Session {
             if reason and reason != "teacher" and self.teacher and rounds < TEACHER_ROUNDS {
                 rounds += 1;
                 teacher_left = TEACHER_REPLIES;
+                reads_left = TEACHER_READS;
                 self.log.event("takeover", "harness", {"rule": reason, "round": rounds, "id": batch[-1]["mid"] if batch else ""});
                 reason = "";
             }
