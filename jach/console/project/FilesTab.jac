@@ -4,10 +4,10 @@ import from .bits { Panel }
 
 """One line of the file."""
 def:pub CodeLine(ln: DiffLine) -> JsxElement {
-    tone = "bg-emerald-50" if ln.kind == "+" else ("bg-red-50 text-red-800" if ln.kind == "-" else "");
+    tone = "bg-emerald-50" if ln.kind == "+" else ("bg-red-50 text-red-800" if ln.kind == "-" else ("bg-muted text-muted-foreground" if ln.kind == "@" else ""));
     <div className={"grid grid-cols-[44px_16px_minmax(0,1fr)] " + tone}>
         <span className="select-none pr-2 text-right text-muted-foreground">{str(ln.no) if ln.no > 0 else ""}</span>
-        <span className="select-none text-muted-foreground">{ln.kind if ln.kind != " " else ""}</span>
+        <span className="select-none text-muted-foreground">{ln.kind if ln.kind in ["+", "-"] else ""}</span>
         <span className="whitespace-pre-wrap break-all">{ln.text if ln.text else " "}</span>
     </div>
 }

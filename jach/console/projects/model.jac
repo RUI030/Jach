@@ -190,3 +190,69 @@ obj Launch {
         command: str = "",
         log_tail: str = "";
 }
+
+"""One attempt (session) at a task, with how far it got: stages Code, Check, Unit tests, Browser, Done, each done, failed, skip or none."""
+obj Attempt {
+    has session: str,
+        outcome: str = "",
+        turns: int = 0,
+        failures: int = 0,
+        minutes: float = 0.0,
+        takeovers: int = 0,
+        stages: list[Phase] = [];
+}
+
+"""A failure message and how many times a task's attempts hit it."""
+obj FailCount {
+    has text: str,
+        count: int = 0;
+}
+
+"""A unit test that proves a task: its source and last result."""
+obj UnitProof {
+    has name: str,
+        status: str = "unknown",
+        source: str = "";
+}
+
+"""One step of a browser action: state ok, failed or notrun (not reached in the last run of the action)."""
+obj ActionStep {
+    has verb: str,
+        value: str = "",
+        state: str = "notrun",
+        message: str = "";
+}
+
+"""A browser action that proves a task, with its steps colored by its last run and the page at a failure."""
+obj ActionProof {
+    has name: str,
+        status: str = "unknown",
+        message: str = "",
+        page: str = "",
+        steps: list[ActionStep] = [];
+}
+
+"""A declaration a task implements and the file it is in (empty when not written yet)."""
+obj ImplRef {
+    has name: str,
+        path: str = "";
+}
+
+"""A file a task changed: the number of writes and edits, and the change from before its first to after its last (kind @ is a hunk header)."""
+obj TaskFile {
+    has path: str,
+        edits: int = 0,
+        lines: list[DiffLine] = [];
+}
+
+"""Everything the task drawer shows about one task of a run."""
+obj TaskView {
+    has task: TaskRow,
+        unblocks: list[str] = [],
+        implements: list[ImplRef] = [],
+        attempts: list[Attempt] = [],
+        fails: list[FailCount] = [],
+        unit: list[UnitProof] = [],
+        actions: list[ActionProof] = [],
+        files: list[TaskFile] = [];
+}
