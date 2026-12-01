@@ -14,3 +14,7 @@ Design phase. No harness code yet. Decisions are being made one at a time and re
 - [docs/research/](docs/research/): surveys of the pi harness, existing Jac harnesses, the model, and the jac CLI
 - `docs/decisions/`: one record per design decision (added as each is settled)
 - `docs/ref/<vendor>/`: copies of official third-party docs we depend on
+
+## Console
+
+`jach/console/` is a web console for the runs: projects with their timelines and progress, and per run the architecture, file map, plan, tasks, sessions, files and tests. It can also start, resume and stop runs. See [jach/console/README.md](jach/console/README.md).

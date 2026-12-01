@@ -1,0 +1,13 @@
+"""Entry point of the jach console. Every server endpoint the page calls must be named in an import here."""
+
+import from projects.store {
+    list_projects, get_run, get_files, get_architecture, get_session, get_file_view, get_tests, list_specs
+}
+import from projects.launch { start_run, resume_run, change_request, stop_launch, list_launches }
+
+import ".styles.global.css";
+
+"""Render the page the router picked."""
+def:pub app(children: any) -> JsxElement {
+    return <>{children}</>;
+}
