@@ -1,5 +1,7 @@
 """The buttons that start a new run, resume the chosen run, start a change request, or stop a running launch, with the form for the run settings."""
-import from ..projects.model { ProjectSummary, RunSummary, SpecRow, Launch }
+import from "@jac/runtime" { Link }
+import from ..projects.model { ProjectSummary, RunSummary, SpecRow, Launch, ModelServer }
+import from ..projects.models { list_model_servers }
 import from ..projects.launch { start_run, resume_run, change_request, stop_launch }
 
 """Where the settings form remembers its last values in this browser."""
@@ -32,6 +34,32 @@ def:pub ActionButton(label: str, value: str, primary: bool, disabled: bool, onPi
     </button>
 }
 
+"""A ready model server offered for the model server field."""
+def:pub ServerPick(s: ModelServer, onPick: Callable[[str], None]) -> JsxElement {
+    def handle(e: MouseEvent) { onPick(s.url); }
+    <button type="button" onClick={handle} className="rounded-md border px-2 py-0.5 font-mono text-xs hover:bg-muted">
+        {"Use " + s.url + (" (" + s.alias + ")" if s.alias else "")}
+    </button>
+}
+
+"""Under the model server field: whether a llama-server answers at the address, and the ready ones to pick from."""
+def:pub ServerHint(current: str, servers: list[ModelServer], onPick: Callable[[str], None]) -> JsxElement {
+    ready = [s for s in servers if s.state == "ready"];
+    loading = [s for s in servers if s.state == "loading"];
+    addr = current if current else "http://127.0.0.1:8791";
+    ok = False;
+    for s in ready { if s.url == addr.rstrip("/") { ok = True; } }
+    if ok { return <p className="text-xs text-emerald-700">{"A llama-server is ready at " + addr + "."}</p>; }
+    <div className="grid gap-1.5">
+        <p className="text-xs text-amber-700">
+            {("No ready llama-server answers at " + addr + "." if len(ready) > 0 or len(loading) > 0 else "No llama-server is running, so the run would fail at its first model call. ")}
+            {if len(loading) > 0 { <span>{" " + str(len(loading)) + " still loading."}</span> }}
+            {if len(ready) == 0 { <span>{" "}<Link to="/models" className="text-blue-600 underline">Start one on the Models page</Link>.</span> }}
+        </p>
+        {if len(ready) > 0 { <div className="flex flex-wrap gap-1.5">{for s in ready { <ServerPick key={s.id} s={s} onPick={onPick} /> }}</div> }}
+    </div>
+}
+
 """The run buttons and the settings form."""
 def:pub RunControls(project: ProjectSummary, run: RunSummary | None, specs: list[SpecRow], launches: list[Launch], onLaunched: Callable[[str], None]) -> JsxElement {
     has mode: str = "",
@@ -42,7 +70,8 @@ def:pub RunControls(project: ProjectSummary, run: RunSummary | None, specs: list
         tuned: bool = False,
         change_spec: str = "",
         busy: bool = False,
-        message: str = "";
+        message: str = "",
+        servers: list[ModelServer] = [];
 
     can with entry {
         try {
@@ -62,7 +91,16 @@ def:pub RunControls(project: ProjectSummary, run: RunSummary | None, specs: list
     can_resume = run is not None and run.outcome in ["stopped", "failed"] and running is None;
     can_change = run is not None and run.outcome == "passed" and len(changes) > 0;
 
+    async def load_servers() -> None {
+        got = await list_model_servers(int(new(Date).getTime()));  # jac:ignore[W2001]
+        servers = got;
+        if not model_server {
+            for s in got { if not model_server and s.state == "ready" { model_server = s.url; } }
+        }
+    }
+
     def pick_mode(v: str) {
+        if mode != v { load_servers(); }
         mode = "" if mode == v else v;
         message = "";
         if v == "change" and not change_spec and len(changes) > 0 { change_spec = changes[0].id; }
@@ -132,7 +170,10 @@ def:pub RunControls(project: ProjectSummary, run: RunSummary | None, specs: list
                     </label>
                 }}
                 <div className="grid gap-3 md:grid-cols-3">
-                    <Field label="Model server (JACH_MODEL_SERVER)" value={model_server} placeholder="http://127.0.0.1:8791" onValue={set_server} />
+                    <div className="grid content-start gap-1.5">
+                        <Field label="Model server (JACH_MODEL_SERVER)" value={model_server} placeholder="http://127.0.0.1:8791" onValue={set_server} />
+                        <ServerHint current={model_server} servers={servers} onPick={set_server} />
+                    </div>
                     <Field label="Teacher server (JACH_TEACHER)" value={teacher} placeholder="none" onValue={set_teacher} />
                     <Field label="Sessions per task (JACH_ATTEMPTS)" value={attempts} placeholder="2" onValue={set_attempts} />
                 </div>

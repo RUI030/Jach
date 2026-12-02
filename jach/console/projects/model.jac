@@ -256,3 +256,46 @@ obj TaskView {
         actions: list[ActionProof] = [],
         files: list[TaskFile] = [];
 }
+
+"""A GGUF model file the console can serve."""
+obj ModelFile {
+    has path: str,
+        name: str = "",
+        folder: str = "",
+        size_gb: float = 0.0;
+}
+
+"""A llama-server: one the console started (owned), or one found answering on a usual port.
+state is loading, ready, exited or unknown."""
+obj ModelServer {
+    has id: str,
+        url: str = "",
+        port: int = 0,
+        model: str = "",
+        alias: str = "",
+        ctx: int = 0,
+        gpu_layers: int = 0,
+        pid: int = 0,
+        state: str = "unknown",
+        owned: bool = False,
+        started: float = 0.0,
+        command: str = "",
+        log_tail: str = "";
+}
+
+"""One GPU's memory, in MiB."""
+obj GpuInfo {
+    has name: str,
+        used_mb: int = 0,
+        total_mb: int = 0;
+}
+
+"""The Models page: the servers, the model files, the GPUs and the llama-server the console would run."""
+obj ModelsView {
+    has servers: list[ModelServer] = [],
+        files: list[ModelFile] = [],
+        gpus: list[GpuInfo] = [],
+        llama: str = "",
+        folders: list[str] = [],
+        free_port: int = 8791;
+}

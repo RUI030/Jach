@@ -32,22 +32,28 @@ Open http://localhost:8780/. Keep `--host 127.0.0.1`: the endpoints that start r
   - Files: a file's current text, or any version recorded by `write`, `edit` or an admin, with the lines that step changed. Versions are rebuilt from `events.jsonl`, starting from `jach/template`.
   - Tests & E2E: the unit tests and browser actions with their last results.
 - **Launches**: the runs the console started, whether each is still going, and the end of its output.
+- **Models**: the llama-servers runs talk to, and the GPU's memory. Pick a `.gguf` file (or type a path), a port, the context and the GPU layers, and Start server runs `llama-server --jinja` on 127.0.0.1; the row turns from loading to ready when it answers. Use for new runs makes it the New run form's model server; Stop ends it. A llama-server started elsewhere on a usual port (8791-8799, 8080) is listed too, but only the console's own can be stopped here.
 
 Pages refresh every few seconds, so a live run moves on its own.
 
 ## Starting runs
 
-New run, Resume, Change request and Stop run sit at the top right of a project. They run `jac run jach/core/cli.jac` in the repository with the settings from the form (`JACH_MODEL_SERVER`, `JACH_TEACHER`, `JACH_ATTEMPTS`, `JACH_PLAN`, `JACH_TUNED`; `JACH_RESUME` or `JACH_BASE` as needed), detached from the console, so a run keeps going if the console stops. Launches and their output are kept in `runs/.console/`. Stop sends SIGINT (the harness stops the app it started), then SIGTERM, then SIGKILL.
+New run, Resume, Change request and Stop run sit at the top right of a project. They run `jac run jach/core/cli.jac` in the repository with the settings from the form (`JACH_MODEL_SERVER`, `JACH_TEACHER`, `JACH_ATTEMPTS`, `JACH_PLAN`, `JACH_TUNED`; `JACH_RESUME` or `JACH_BASE` as needed), detached from the console, so a run keeps going if the console stops. Launches and their output are kept in `runs/.console/`. The form says whether a llama-server is ready at the model server address and offers the ready ones. Stop sends SIGINT (the harness stops the app it started), then SIGTERM, then SIGKILL.
+
+## Model servers
+
+The harness calls llama-server's own `/completion` and `/apply-template`, so a run's model server must be llama.cpp's `llama-server` (an OpenAI-only server does not work). The console finds the binary through `JACH_LLAMA_SERVER`, then `PATH`, then `~/.unsloth/llama.cpp/build/bin` and `~/llama.cpp/build/bin`. It looks for `.gguf` files in `JACH_MODEL_DIRS` (folders separated by `:`), `~/.cache/huggingface/hub`, `~/.cache/llama.cpp`, `~/models`, `~/.unsloth/studio/exports` and `~/.lmstudio/models`, leaving out vision projectors, draft heads and adapters. Servers it started are kept in `runs/.console/models.json`, their output in `runs/.console/models/`; they keep running if the console stops.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `main.jac` | Entry: names every endpoint, mounts the router |
-| `pages/` | Routes: `/` (projects), `/p/<id>` (one project), `/launches` |
+| `pages/` | Routes: `/` (projects), `/p/<id>` (one project), `/launches`, `/models` |
 | `projects/model.jac` | The records shared by server and page |
 | `projects/store.jac` | Server: reads runs, specs, files, sessions and tests |
 | `projects/launch.jac` | Server: starts, resumes and stops runs |
+| `projects/models.jac`, `projects/ModelsView.jac` | Server and page: model files, llama-servers, starting and stopping them |
 | `projects/task_detail.jac` | Server: one task's attempts, failures, proof and changed files, for the drawer |
 | `projects/ProjectsTable.jac`, `projects/LaunchesView.jac` | The Projects and Launches pages |
 | `project/` | The project page (`ProjectShell.jac`), one file per tab, the task drawer (`TaskDrawer.jac`), the timeline and shared pieces |

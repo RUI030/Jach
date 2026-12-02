@@ -14,6 +14,7 @@ def:pub Shell() -> JsxLayout {
             </div>
             <Link to="/" className={"rounded-md px-3 py-1.5 text-sm " + ("bg-muted font-semibold" if on_projects else "text-muted-foreground hover:text-foreground")}>Projects</Link>
             <Link to="/launches" className={"rounded-md px-3 py-1.5 text-sm " + ("bg-muted font-semibold" if path == "/launches" else "text-muted-foreground hover:text-foreground")}>Launches</Link>
+            <Link to="/models" className={"rounded-md px-3 py-1.5 text-sm " + ("bg-muted font-semibold" if path == "/models" else "text-muted-foreground hover:text-foreground")}>Models</Link>
         </aside>
         <main className="min-w-0 p-4 md:p-6"><Outlet /></main>
     </div>
