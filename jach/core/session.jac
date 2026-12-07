@@ -153,8 +153,9 @@ walker Session {
             return {"status": "refused", "target": call["tool"], "code": "no-such-tool", "message": f"not available in {self.phase}",
                     "text": f"refused: no tool `{call['tool']}` here. Tools: {', '.join(allowed)}."};
         }
-        # Only failures since the last file change count: after a change the same call can succeed.
-        changed = [i for (i, p) in enumerate(self.turns) if p["status"] == "ok" and p["tool"] in CHANGES];
+        # Only failures since the last change count: after a file change, or a plan change (add_task / drop_task), the same
+        # call can succeed. Without plan changes here, a submit after fixing the plan was refused as a repeat.
+        changed = [i for (i, p) in enumerate(self.turns) if p["status"] == "ok" and p["tool"] in CHANGES + PLANS];
         since = self.turns[(changed[-1] + 1 if changed else 0):];
         dup = [p for p in since if p["status"] not in ["ok", "not-run"] and p["call"] and p["tool"] == call["tool"] and p["args"] == call["args"]];
         if dup {

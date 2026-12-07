@@ -47,9 +47,11 @@ def wait_snapshot(cwd: str, want: str, limit: float = 10.0) -> str {
     return snap;
 }
 
-"""The text a user sees on the page, with runs of whitespace joined to one space."""
+"""The text a user sees on the page, with runs of whitespace joined to one space. Text in fields (inputs, textareas,
+editors) counts too, so an app never needs to echo a field's text elsewhere just to pass a check. Passwords do not."""
 def page_text(cwd: str) -> str {
-    return " ".join(sh(["jac", "browse", "eval", "document.body.innerText"], cwd).split());
+    js = "document.body.innerText + ' ' + [...document.querySelectorAll('input:not([type=password]), textarea')].map(e => e.value).join(' ')";
+    return " ".join(sh(["jac", "browse", "eval", js], cwd).split());
 }
 
 """Wait until `want` is in the visible text, up to `limit` seconds."""

@@ -106,6 +106,85 @@
      "total = 41 + 1"
     ],
     [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # alpha"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "Home"
+    ],
+    [
+     "type",
+     "beta = 2; "
+    ],
+    [
+     "wait",
+     "3"
+    ],
+    [
+     "expect",
+     "alpha"
+    ],
+    [
+     "expect",
+     "beta = 2"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "alpha"
+    ],
+    [
+     "expect",
+     "beta = 2"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # gamma"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "gamma"
+    ],
+    [
      "fill",
      "Message",
      "try two pointers"

@@ -2,7 +2,7 @@
 import os;
 import re;
 import difflib;
-import from check { first_error, wiring, entry_of, descriptions, own_files, project_files, outline }
+import from check { first_error, wiring, entry_of, descriptions, own_files, project_files, outline, conventions }
 import from knowledge { guide_text, guide_search }
 import from commands { run_tests, install }
 import from browse { run_actions }
@@ -149,6 +149,8 @@ def run_tool(project_dir: str, name: str, args: dict, port: int = 8795) -> dict 
         chk = first_error(project_dir, ".", mine);
         if chk["clean"] { chk = wiring(project_dir); }
         if chk["clean"] { chk = descriptions(project_dir, mine); }
+        # JACH_CONVENTIONS=0 turns the convention check off (model comparisons on the harness as it was before the check).
+        if chk["clean"] and os.environ.get("JACH_CONVENTIONS", "1") != "0" { chk = conventions(project_dir, mine); }
         if chk["clean"] { return result("ok", "step", "check: clean"); }
         return result("failed", "step", chk["text"], chk["code"], chk["message"]);
     }

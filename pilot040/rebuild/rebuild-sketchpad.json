@@ -65,6 +65,19 @@
      "0.6,0.6 0.7,0.65 0.8,0.6 0.9,0.7"
     ],
     [
+     "press",
+     "5"
+    ],
+    [
+     "draw",
+     "Drawing canvas",
+     "0.1,0.8 0.4,0.9"
+    ],
+    [
+     "click",
+     "Undo"
+    ],
+    [
      "wait",
      "3"
     ],
@@ -83,7 +96,7 @@
    ]
   },
   {
-   "name": "undo and zoom",
+   "name": "zoom",
    "steps": [
     [
      "open",
@@ -109,18 +122,6 @@
     ],
     [
      "click",
-     "Undo"
-    ],
-    [
-     "wait",
-     "3"
-    ],
-    [
-     "expect",
-     "Saved"
-    ],
-    [
-     "click",
      "Zoom in"
     ],
     [
@@ -141,7 +142,7 @@
     ],
     [
      "expect",
-     "1 element"
+     "2 elements"
     ]
    ]
   },
@@ -225,7 +226,7 @@
     ],
     [
      "expect",
-     "1 element"
+     "2 elements"
     ]
    ]
   }

@@ -200,7 +200,7 @@ def wiring(project_dir: str, entry_file: str = "") -> dict {
             src = open(mod_file).read();
             for name in names {
                 # A client component (returns JsxElement) is not a server endpoint and needs no entry import.
-                decl = re.search(r"(def|walker):(?:pub|priv)\s+" + re.escape(name) + r"\b[^{;]*", src);
+                decl = re.search(r"(def|walker):(?:pub|protect|priv)\s+" + re.escape(name) + r"\b[^{;]*", src);
                 is_endpoint = decl is not None and "JsxElement" not in decl.group(0);
                 if is_endpoint and name not in entry_imports.get(mod, []) and name not in missing.get(mod, []) {
                     missing.setdefault(mod, []).append(name);
@@ -297,4 +297,59 @@ def probe_rejects_declaration -> bool {
         p = subprocess.run(["jac", "check", "probe.jac"], cwd=d, capture_output=True, text=True, timeout=120);
         return "E2087" in p.stdout + p.stderr;
     } finally { shutil.rmtree(d, ignore_errors=True); }
+}
+
+"""Server conventions a passing app can still break (found by reviewing finished rebuilds, 2026-12-07). Returns the first
+problem in the same shape as the other checks. Each rule names the guide that explains it.
+- A login-only endpoint (def:protect / walker:protect) that takes the caller's identity as a parameter: the server already
+  knows the caller, and a client can send anyone's name.
+- An endpoint that returns a node, a list of nodes, or an obj holding nodes: the page gets every field of the node,
+  private ones included. Return a view obj with only the fields the page needs.
+- The scaffold's demo endpoint `ping` still in the app."""
+def conventions(project_dir: str, files: list[str]) -> dict {
+    ok = {"clean": True, "text": "", "code": "", "message": "", "fix": ""};
+    srcs: dict = {};
+    for rel in files {
+        if rel.endswith(".jac") and not rel.endswith(".test.jac") and not rel.startswith("components/ui/") {
+            srcs[rel] = open(os.path.join(project_dir, rel)).read();
+        }
+    }
+    nodes: list[str] = [];
+    holders: dict = {};
+    for src in srcs.values() {
+        nodes += re.findall(r"^\s*node\s+(\w+)", src, re.M);
+    }
+    for src in srcs.values() {
+        for m in re.finditer(r"^\s*obj\s+(\w+)[^{]*\{(.*?)^\}", src, re.M | re.S) {
+            held = [n for n in nodes if re.search(r"has\s+\w+\s*:\s*[^;=]*\b" + n + r"\b", m.group(2))];
+            if held { holders[m.group(1)] = held[0]; }
+        }
+    }
+    who = r"\b(username|user_name|user_id|userid|owner|current_user|me)\s*:";
+    for (rel, src) in srcs.items() {
+        for m in re.finditer(r"^\s*(?:async\s+)?(def|walker):(pub|protect)\s+(\w+)\s*(\([^)]*\))?\s*(?:->\s*([^{;]+))?", src, re.M) {
+            tag = m.group(2);
+            name = m.group(3);
+            params = m.group(4) or "";
+            ret = (m.group(5) or "").strip();
+            line = src[:m.start()].count("\n") + 1;
+            if "JsxElement" in ret or "JsxPage" in ret or "JsxLayout" in ret { continue; }
+            if name == "ping" and "str" in ret {
+                return {"clean": False, "code": "CONVENTION", "message": f"the scaffold's demo endpoint `ping` is still in {rel}",
+                        "text": f"check failed: CONVENTION {rel}:{line} `ping` is the scaffold's demo endpoint. Remove it, its import in the entry file and the demo page that calls it.", "fix": ""};
+            }
+            if tag == "protect" and re.search(who, params) {
+                return {"clean": False, "code": "CONVENTION", "message": f"`{name}` takes the caller's identity from the client",
+                        "text": f"check failed: CONVENTION {rel}:{line} `{name}` is login-only but takes the user's name as a parameter, so a client can act as anyone. The server already runs it as the logged-in user: read who they are from their own root, not from an argument (see `jac guide jac-sv-auth`).", "fix": ""};
+            }
+            bad = [n for n in nodes if re.search(r"\b" + n + r"\b", ret)];
+            via = [h for h in holders if re.search(r"\b" + h + r"\b", ret)];
+            if bad or via {
+                what = f"the node `{bad[0]}`" if bad else f"`{via[0]}`, which holds the node `{holders[via[0]]}`";
+                return {"clean": False, "code": "CONVENTION", "message": f"`{name}` returns {what}",
+                        "text": f"check failed: CONVENTION {rel}:{line} the endpoint `{name}` returns {what}. A node sends every field to the browser, private ones included. Return a view obj with only the fields the page needs (see `jac guide jac-sv-persistence`, view models).", "fix": ""};
+            }
+        }
+    }
+    return ok;
 }
