@@ -4,7 +4,7 @@ so a task can be linked to and Back closes it; ?assistant=1 opens the assistant 
 import from "react" { useEffect }
 import from "@jac/runtime" { Link, useLocation, useNavigate }
 import from ..projects.model {
-    ProjectSummary, RunSummary, RunDetail, FileInfo, ArchBox, SessionView, FileView, TestsView, SpecRow, Launch, TaskView, TaskRow, SpecDraft
+    ProjectSummary, RunSummary, RunDetail, FileInfo, ArchBox, SessionView, FileView, TestsView, SpecRow, Launch, TaskView, TaskRow, SpecDraft, CommitRow
 }
 import from ..projects.store { list_projects, get_run, get_files, get_architecture, get_session, get_file_view, get_tests, list_specs }
 import from ..projects.launch { list_launches, stop_launch }
@@ -22,6 +22,8 @@ import from .FilesTab { FilesTab }
 import from .TestsTab { TestsTab }
 import from .RunPanel { RunPanel }
 import from .ChangesTab { RequirementTab, ChangesTab }
+import from .HistoryTab { HistoryTab }
+import from ..projects.history { get_history, merge_run }
 import from .TaskDrawer { TaskDrawer }
 
 glob SPEC_TABS: list[tuple[str, str]] = [("spec", "Requirement"), ("changes", "Changes")];
@@ -63,6 +65,8 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         taskId: str = "",
         taskView: TaskView | None = None,
         spec: SpecDraft | None = None,
+        history: list[CommitRow] = [],
+        mergeNote: str = "",
         changes: list[SpecDraft] = [],
         changeId: str = "",
         panel: str = "",
@@ -134,6 +138,7 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
             missing = found is None;
             if found is None { return; }
             spec = await get_spec(projectId, tick);
+            if tab == "history" and found.folder { history = await get_history(projectId, tick); }
             changes = await list_changes(projectId, tick);
             if len(found.runs) == 0 {
                 detail = None;
@@ -240,6 +245,12 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
     }
     def pick_assistant(e: MouseEvent) { emit("jach-assistant", {"scope": "project"}); }
     def pick_changes(e: MouseEvent) { tab = "changes"; bump(); }
+    async def do_merge(rid: str) -> None {
+        mergeNote = "Merging…";
+        mergeNote = await merge_run(projectId, rid);
+        bump();
+    }
+    def merge_it(rid: str) { do_merge(rid); }
     def spec_changed() { bump(); }
 
     async def save_it(d: SpecDraft) -> None {
@@ -296,7 +307,8 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
     run_change_spec: SpecDraft | None = None;
     for c in changes { if c.id == changeId { run_change_spec = c; } }
     panel_problems: list[str] = (run_change_spec.problems if run_change_spec is not None else []) if runMode == "change" else (spec.problems if spec is not None else []);
-    tabs = SPEC_TABS + (TABS if len(project.runs) > 0 else []);
+    if runMode == "new" and project.built { panel_problems = panel_problems + ["This project is already built on its main branch: add features with a change request (Changes tab)."]; }
+    tabs = SPEC_TABS + (TABS if len(project.runs) > 0 else []) + ([("history", "History")] if project.folder else []);
     def stop_it(e: MouseEvent) { if running is not None { stop_running(running.id); } }
 
     # Leave room for the open drawer, so the header's buttons stay visible beside it.
@@ -312,6 +324,12 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
                     {if run is not None and run.live { <StatusPill status="running" label="live" /> }}
                 </div>
                 {if run is not None { <TaskProgress tasks={run.tasks} /> } else { <span className="text-sm text-muted-foreground">Not built yet.</span> }}
+                {if project.folder {
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate" title={project.folder}>{project.folder}</span>
+                        <a href={"vscode://file" + project.folder} className="rounded border px-1.5 py-0.5 font-sans hover:bg-muted">Open folder in VS Code</a>
+                    </span>
+                }}
             </div>
             <span className="flex-1"></span>
             <div className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] gap-2">
@@ -333,6 +351,7 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         <nav className="flex gap-1 overflow-x-auto border-b pb-1">
             {for (key, label) in tabs { <PickButton key={key} value={key} label={label} active={tab == key} onPick={pick_tab} extra="shrink-0 whitespace-nowrap" /> }}
         </nav>
+        {if tab == "history" { <HistoryTab commits={history} folder={project.folder} message={mergeNote} onMerge={merge_it} /> }}
         {if tab == "spec" { <RequirementTab spec={spec} saving={saving} onSave={save_draft} onAsk={open_chat} /> }}
         {if tab == "changes" {
             <ChangesTab changes={changes} selected={changeId} base={passed_base} saving={saving} onPick={pick_change} onNew={make_change}

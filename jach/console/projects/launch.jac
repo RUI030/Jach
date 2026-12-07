@@ -8,8 +8,8 @@ import signal;
 import subprocess;
 import from .model { Launch }
 import from .keys { saved_keys }
-import from .specs { get_spec }
-import from .store { repo_root, runs_dir, run_path, all_run_ids, ALIVE_RUNS, ENDED_RUNS, SUMMARY_CACHE }
+import from .specs { get_spec, spec_location, git_home_of }
+import from .store { repo_root, runs_dir, run_path, all_run_ids, project_of_run, ALIVE_RUNS, ENDED_RUNS, SUMMARY_CACHE }
 
 """Processes started by this server, by launch id (a launch from an earlier server is checked by pid)."""
 glob PROCS: dict[str, any] = {};
@@ -121,23 +121,25 @@ def settings_env(model_server: str, teacher: str, attempts: int, plan: bool, tun
     return env;
 }
 
-"""The spec file for a spec id, relative to the repository, or an empty string when there is none."""
+"""The spec file for a spec id (absolute), or an empty string when there is none."""
 def spec_rel(spec_id: str) -> str {
-    if not re.fullmatch(r"[\w.-]+", spec_id) { return ""; }
-    short = spec_id.replace("change-", "", 1);
-    for rel in [f"jach/tasks/{spec_id}.json", f"jach/tasks/change/{short}.json", f"jach/tasks/user/{spec_id}.json", f"jach/tasks/user/change/{short}.json"] {
-        if os.path.isfile(os.path.join(repo_root(), rel)) { return rel; }
-    }
-    return "";
+    (path, mine) = spec_location(spec_id);
+    return path;
 }
 
 """Start a new run of a task spec on a fresh copy of the template."""
 def:pub start_run(spec_id: str, model_server: str, teacher: str, attempts: int, plan: bool, tuned: bool) -> Launch | None {
     rel = spec_rel(spec_id);
-    if not rel or "/change/" in rel { return None; }
     d = get_spec(spec_id, 0);
-    if d is not None and d.problems { return None; }
-    return launch("new", rel, spec_id, "", settings_env(model_server, teacher, attempts, plan, tuned));
+    if not rel or d is None or d.kind == "change" or d.problems { return None; }
+    env = settings_env(model_server, teacher, attempts, plan, tuned);
+    home = git_home_of(rel);
+    if home {
+        # A git project built on main changes only through change requests.
+        if os.path.isfile(os.path.join(home, ".jach", "main.json")) { return None; }
+        env["JACH_PROJECT"] = home;
+    }
+    return launch("new", rel, spec_id, "", env);
 }
 
 """Continue an earlier run where it stopped: its project and its task list."""
@@ -147,7 +149,8 @@ def:pub resume_run(run_id: str, model_server: str, teacher: str, attempts: int, 
     for r in refresh() { if r.get("run") == run_id and r.get("alive") { return to_launch(r); } }
     env = settings_env(model_server, teacher, attempts, False, tuned);
     env["JACH_RESUME"] = rd;
-    spec_arg = os.path.join("runs", run_id, "spec.json") if os.path.isfile(os.path.join(rd, "spec.json")) else "jach/tasks/level1-hello.json";
+    if project_of_run(rd) { env["JACH_PROJECT"] = project_of_run(rd); }
+    spec_arg = os.path.join(rd, "spec.json") if os.path.isfile(os.path.join(rd, "spec.json")) else "jach/tasks/level1-hello.json";
     return launch("resume", spec_arg, run_id, run_id, env);
 }
 
@@ -155,11 +158,11 @@ def:pub resume_run(run_id: str, model_server: str, teacher: str, attempts: int, 
 def:pub change_request(base_run: str, spec_id: str, model_server: str, teacher: str, attempts: int, tuned: bool) -> Launch | None {
     rd = run_path(base_run);
     rel = spec_rel(spec_id);
-    if not rd or not rel or "/change/" not in rel { return None; }
     d = get_spec(spec_id, 0);
-    if d is not None and d.problems { return None; }
+    if not rd or not rel or d is None or d.kind != "change" or d.problems { return None; }
     env = settings_env(model_server, teacher, attempts, False, tuned);
     env["JACH_BASE"] = rd;
+    if project_of_run(rd) { env["JACH_PROJECT"] = project_of_run(rd); }
     return launch("change", rel, spec_id, "", env);
 }
 

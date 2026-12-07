@@ -57,6 +57,8 @@ obj ProjectSummary {
         title: str = "",
         mine: bool = False,
         created: float = 0.0,
+        folder: str = "",
+        built: bool = False,
         level: int = 0,
         difficulty: str = "",
         runs: list[RunSummary] = [];
@@ -403,4 +405,15 @@ obj AssistantView {
         messages: list[AssistantMsg] = [],
         model: str = "",
         error: str = "";
+}
+
+"""A commit in a git project's history."""
+obj CommitRow {
+    has sha: str,
+        title: str = "",
+        when: float = 0.0,
+        author: str = "",
+        run: str = "",
+        branch: str = "",
+        passed: bool = False;
 }

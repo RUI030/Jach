@@ -194,6 +194,10 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         tt.status = "passed" if w.outcome == "passed" else "stalled";
         log.event("tests", "harness", {"outcome": w.outcome, "tests": [b["name"] for b in test_blocks(project_dir)]});
         if w.outcome != "passed" { return {"outcome": "stalled:tests", "turns": turns, "tasks": []}; }
+        if opts.get("commit") {
+            names = [b["name"] for b in test_blocks(project_dir)];
+            opts["commit"](f"Tests: {len(names)} tests", "\n".join(["- " + n for n in names]));
+        }
     }
     # On resume the stored task list keeps each task's tests.
     if change and not opts["resume"] {
@@ -252,6 +256,9 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         }
         log.event("task", "harness", {"task": t.tid, "status": t.status, "attempts": t.attempts, "note": t.note});
         save_tasks(run_dir, tasks);
+        if t.status == "passed" and opts.get("commit") {
+            opts["commit"](f"{t.tid}: {t.title}", t.goal + ("\n\nChecks: " + ", ".join([a["name"] for a in t.actions] + t.tests) if t.actions or t.tests else ""));
+        }
     }
     left = [t.tid for t in tasks if t.status != "passed"];
     return {"outcome": "passed" if not left else "stalled:" + ",".join(left), "turns": turns, "tasks": tasks};

@@ -15,7 +15,7 @@ Open http://localhost:8780/. Keep `--host 127.0.0.1`: the endpoints that start r
 
 ## What it shows
 
-- **Projects**: one row per project, the most recently active first. A project is the app one task spec describes; its runs include the change requests made on them (`JACH_BASE`). Each row has the latest run's timeline (Scaffold, Plan, Tests, Implement, E2E, Done: green when done, red where it is stuck, grey not reached) and a task progress bar. New project asks for a name, creates an empty spec in `jach/tasks/user/<id>.json` and opens it with the assistant; My projects lists these.
+- **Projects**: one row per project, the most recently active first. A project is the app one task spec describes; its runs include the change requests made on them (`JACH_BASE`). Each row has the latest run's timeline (Scaffold, Plan, Tests, Implement, E2E, Done: green when done, red where it is stuck, grey not reached) and a task progress bar. New project asks for a name, creates a git project (below) and opens it with the assistant; My projects lists these.
 - **A project**, for any of its runs (picker below the buttons):
   - Requirement: the spec in its fixed form: title, level, the requirement the coding model reads, and the browser checks (steps as rows: open page, click, type into, expect text, …). The user's own specs are edited here or by the assistant; benchmark specs are read-only. What still stops a run (an empty requirement, no checks, a check that does not start with `open /`) is listed under the editor.
   - Changes: the project's change requests, each in the same editor, with the old checks it retires as boxes. New change request opens the assistant on an empty one; Run this change runs it on the latest passed run.
@@ -49,6 +49,20 @@ Pages refresh every few seconds, so a live run moves on its own. A project page 
 
 New run, Resume and Stop run sit at the top right of a project; a change request runs from the Changes tab. They run `jac run jach/core/cli.jac` in the repository with the settings from the run panel (`JACH_MODEL_SERVER`, `JACH_TEACHER`, `JACH_ATTEMPTS`, `JACH_PLAN`, `JACH_TUNED`; `JACH_RESUME` or `JACH_BASE` as needed) and the saved API keys, detached from the console, so a run keeps going if the console stops. Launches and their output are kept in `runs/.console/`; the keys are not written into the logged command. Stop sends SIGINT (the harness stops the app it started), then SIGTERM, then SIGKILL.
 
+## Git projects
+
+A project made with New project is a git repository in `~/jach-projects/<id>/` (`JACH_PROJECTS_DIR` changes the folder), with the app at its root and `.jach/` beside it:
+
+| Path | Contents | In git |
+|---|---|---|
+| `.jach/spec.json` | the requirement and browser checks; every edit in the console is a commit | yes |
+| `.jach/changes/<name>.json` | change requests | yes |
+| `.jach/plan.json`, `.jach/main.json`, `.jach/history.md` | the task list of the build on main, the run that built it, one line per merged run | yes |
+| `.jach/runs/<run>/` | each run's logs (`events.jsonl`, prompts, `tasks.json`) and a `project` link to its worktree | no |
+| `.jach/worktrees/<run>/` | where each run works | no |
+
+A run (`JACH_PROJECT=<folder>`, see `jach/core/gitproj.jac`) works on its own branch `jach/run-<id>` in its own worktree, so it never touches the files open in the project folder. The scaffold, the tests and each task that passes are one commit each (`Jach-Run` and `Jach-Model` in the message). A run that passes is merged into the project's checked-out branch and recorded in `.jach/`; one that does not stays on its branch. A change request branches from the branch of the run it changes. A project built on main changes only through change requests. A run that passed but could not be merged (your own uncommitted changes were in the way) shows Merge into main in the History tab. Merges use your git identity, or `jach` when git has none. The browser checks need a Chrome the project folder can find: a system Chrome, Playwright's in `~/.cache/ms-playwright`, or `JACBROWSER_CHROME` set for the console. The project page shows the folder (Open folder in VS Code) and a History tab with the commits and the run branches not merged. Projects made before this keep `jach/tasks/user/` and `runs/`.
+
 ## Models
 
 A model is named by a spec, the same in the console and in `JACH_MODEL_SERVER` / `JACH_TEACHER` (see `jach/core/llm.jac`, which the console links as `projects/llm.jac`):
@@ -78,7 +92,8 @@ The Models page starts llama.cpp's `llama-server`. The console finds the binary 
 | `projects/launch.jac` | Server: starts, resumes and stops runs |
 | `projects/models.jac`, `projects/ModelsView.jac` | Server and page: model files, llama-servers, starting and stopping them |
 | `projects/settings.jac`, `projects/keys.jac`, `projects/SettingsView.jac`, `projects/ModelPicker.jac` | Model settings and API keys, and the model picker |
-| `projects/specs.jac` | Server: the user's projects and change requests (create, read, edit, check) |
+| `projects/specs.jac` | Server: the user's projects and change requests (create, read, edit, check; commits in git projects) |
+| `projects/history.jac`, `projects/gitproj.jac` | Server: a git project's history; the git helpers shared with the harness (`jach/core/gitproj.jac`) |
 | `projects/assistant.jac`, `projects/spec_format.jac`, `projects/llm.jac` | Server: the assistant (sessions, scopes, tools), the spec formats it writes, and the model client shared with the harness |
 | `projects/task_detail.jac` | Server: one task's attempts, failures, proof and changed files, for the drawer |
 | `projects/ProjectsTable.jac`, `projects/LaunchesView.jac` | The Projects and Launches pages |
