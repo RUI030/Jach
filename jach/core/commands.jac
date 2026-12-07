@@ -54,7 +54,21 @@ Returns rows {test name: passed|failed|error|skipped}, the failure text of each 
 def run_suite(project_dir: str, path: str = "", name: str = "") -> dict {
     copy = f"{project_dir.rstrip(os.sep)}-tests-{time.time_ns()}";
     shutil.copytree(project_dir, copy, symlinks=True, ignore=shutil.ignore_patterns("node_modules", ".jac", "dist", "build"));
-    args = ["test", path if path else ".", "-v"] + (["-t", name] if name else []);
+    # jac 0.40's `jac test .` collects only *.test.jac files; `test` blocks written inside a module (which the guides
+    # allow) run only when that file is named too. Opus's CodeRoom kept its 5 tests in server.jac and none of them ran.
+    inline: list[str] = [];
+    if not path {
+        for (folder, dirs, files) in os.walk(copy) {
+            dirs[:] = [d for d in dirs if d not in ("node_modules", ".jac", "dist", "build", ".git") and not os.path.join(folder, d).endswith(os.path.join("components", "ui"))];
+            for fn in files {
+                if fn.endswith(".jac") and not fn.endswith(".test.jac") and not fn.endswith(".impl.jac") {
+                    full = os.path.join(folder, fn);
+                    if re.search(r'^\s*test\s+"', open(full).read(), re.M) { inline.append(os.path.relpath(full, copy)); }
+                }
+            }
+        }
+    }
+    args = ["test", path if path else "."] + inline + ["-v"] + (["-t", name] if name else []);
     try {
         # One worker: a full run otherwise starts one per core for a handful of tests.
         with test_lock() { r = jac_cmd(copy, args, 300, {"JAC_TEST_JOBS": "0"}); }
