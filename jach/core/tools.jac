@@ -19,7 +19,7 @@ glob PHASE_TOOLS: dict = {
     "tests": READS + ["write", "edit", "test", "submit"],
     "task": READS + CHANGES + RUNS
 };
-glob STEP_VERBS = ["open", "click", "fill", "press", "wait", "expect", "expect_not", "expect_url", "reload", "drag", "draw", "as", "type"];
+glob STEP_VERBS = ["open", "click", "fill", "press", "wait", "expect", "expect_not", "expect_url", "reload", "drag", "draw", "as", "type", "open_from"];
 
 def param(desc: str) -> dict { return {"type": "string", "description": desc}; }
 
@@ -52,7 +52,7 @@ glob SCHEMAS: list[dict] = [
         {"packages": param("Package names separated by spaces, such as `requests>=2.31`, or shadcn component names such as `input select`"), "kind": param("python, npm or shadcn")}),
     tool("test", "Given nothing, run every test block in the project; given a test name, run only that test; given a path, run only the tests of that file. Each test starts with no stored data. Return passed or failed per test and, for the first failure, the line it stopped at and the assertion error.",
         {"name": param("Optional: the name of one test, as written in `test \"name\" { }`"), "path": param("Optional: a Jac file whose tests to run")}),
-    tool("browse", "Given steps, one per line or separated by `; `, start a fresh copy of the app with no stored data, run the steps in a headless browser, then stop it. Steps: `open /path`, `click <label>`, `fill <label> | <text>`, `press <key>`, `wait <seconds>`, `expect <text>`, `expect_not <text>`, `expect_url <path start>`, `reload`, `drag <label> | <label>` (drag one element onto another), `draw <label> | <x,y x,y ...>` (one stroke on an element, \"canvas\" for the canvas, points as 0..1 fractions of its box), `type <text>` (type into whatever has focus, such as a cell editor), `as <name>` (later steps run in another browser with its own login, such as a second user; `as A` goes back to the first); a label is the visible text, placeholder or aria-label of an element. Return each step with ok, or the first failed step with the page's text and any console error.",
+    tool("browse", "Given steps, one per line or separated by `; `, start a fresh copy of the app with no stored data, run the steps in a headless browser, then stop it. Steps: `open /path`, `click <label>`, `fill <label> | <text>`, `press <key>`, `wait <seconds>`, `expect <text>`, `expect_not <text>`, `expect_url <path start>`, `reload`, `drag <label> | <label>` (drag one element onto another; `<label> @ 0.3,0.7` drops at that spot of the target's box), `draw <label> | <x,y x,y ...>` (one stroke on an element, \"canvas\" for the canvas, points as 0..1 fractions of its box), `type <text>` (type into whatever has focus, such as a cell editor), `as <name>` (later steps run in another browser with its own login, such as a second user; `as A` goes back to the first), `open_from <name>` (open the page browser <name> is on, such as a room link); a label is the visible text, placeholder or aria-label of an element. Return each step with ok, or the first failed step with the page's text and any console error.",
         {"steps": param("The steps, one per line, such as `open /` then `click Like` then `expect Likes: 1`")}),
     tool("add_task", "Given an id, a title, a goal, the declared functions the task writes or changes, the earlier tasks it needs, and the browser actions it delivers, add the task to the plan; an id already in the plan changes that task in place. Return the task list and what the plan still lacks.",
         {"id": param("A short id, such as T01"), "title": param("A few words, such as Add an item"),
@@ -136,7 +136,7 @@ def parse_steps(text: str) -> dict {
         } else { steps.append([verb, arg]); }
     }
     if not steps { return {"steps": [], "error": "no steps given"}; }
-    if steps[0][0] != "open" { return {"steps": [], "error": "the first step must be `open /path`"}; }
+    if steps[0][0] not in ("open", "open_from") { return {"steps": [], "error": "the first step must be `open /path`"}; }
     return {"steps": steps, "error": ""};
 }
 

@@ -69,6 +69,8 @@ const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && 
 const find = (label) => {
   if (!label) return null;
   if (label === "canvas") return [...document.querySelectorAll('canvas')].find(vis) || null;
+  const lab = [...document.querySelectorAll('label')].find(l => l.innerText.trim() === label && l.control && vis(l.control));
+  if (lab) return lab.control;
   const attrs = ['aria-label', 'title', 'placeholder', 'data-testid', 'alt'];
   for (const a of attrs) { const e = [...document.querySelectorAll(`[${a}]`)].find(x => x.getAttribute(a) === label && vis(x)); if (e) return e; }
   let best = null;
@@ -89,9 +91,12 @@ const fire = (el, type, x, y, extra) => {
 handlers) and the HTML5 drag events (draggable=true lists)."""
 def drag_js(src: str, dst: str) -> str {
     return "(async () => {" + FIND_JS + f"""
-const s = find({json.dumps(src)}), d = find({json.dumps(dst)});
+const spot = {json.dumps(dst)}.split(' @ ');
+const s = find({json.dumps(src)}), d = find(spot[0].trim());
 if (!s) return 'no source'; if (!d) return 'no target';
-const [x0, y0] = center(s), [x1, y1] = center(d);
+const [x0, y0] = center(s);
+let [x1, y1] = center(d);
+if (spot.length > 1) {{ const r = d.getBoundingClientRect(), f = spot[1].split(',').map(Number); x1 = r.left + f[0] * r.width; y1 = r.top + f[1] * r.height; }}
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 fire(s, 'pointerdown', x0, y0, {{buttons: 1}}); fire(s, 'mousedown', x0, y0, {{buttons: 1}});
 for (let i = 1; i <= 12; i++) {{
@@ -119,6 +124,24 @@ el.scrollIntoView({{block: 'center', inline: 'center'}});
 const [x, y] = center(el);
 for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) fire(el, t, x, y, t.endsWith('down') ? {{buttons: 1}} : {{}});
 if (el.focus) el.focus();
+return 'ok';
+}})()""";
+}
+
+"""Fill the field called `label` by script: a <select> picks the option with that text (or value); other fields get the
+value through the native setter plus input and change events, so React state sees it."""
+def fill_js(label: str, text: str) -> str {
+    return "(() => {" + FIND_JS + f"""
+const el = find({json.dumps(label)}), v = {json.dumps(text)};
+if (!el) return 'none';
+if (el.tagName === 'SELECT') {{
+  const o = [...el.options].find(o => o.text.trim() === v || o.value === v); if (!o) return 'no option ' + v;
+  const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(el, o.value);
+}} else if ('value' in el) {{
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+}} else return 'not a field';
+el.dispatchEvent(new Event('input', {{bubbles: true}})); el.dispatchEvent(new Event('change', {{bubbles: true}}));
 return 'ok';
 }})()""";
 }
@@ -170,6 +193,12 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
                 done.append(" ".join(step) + " -> ok");
                 continue;
             }
+            if not ref and verb == "fill" {
+                out = sh(["jac", "browse", "eval", fill_js(arg, step[2])], project_dir);
+                if "ok" not in out { status = "failed"; message = f'fill "{arg}": ' + ("no such field on the page" if "none" in out else out.strip()[:120]); break; }
+                done.append(" ".join(step) + " -> ok");
+                continue;
+            }
             if not ref { status = "failed"; message = f'{verb} "{arg}": no such element on the page'; break; }
             if verb == "click" { sh(["jac", "browse", "click", ref], project_dir); }
             else { sh(["jac", "browse", "fill", ref, step[2]], project_dir); }
@@ -183,6 +212,15 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "as" {
             # Switch browsers: `as B` opens or returns to a second user's browser, `as A` (or `as`) back to the first.
             BROWSER["who"] = "" if arg in ("", "A") else "-" + re.sub(r"[^A-Za-z0-9]", "", arg);
+        } elif verb == "open_from" {
+            # Open, in this browser, the page another browser is on now (a room link, a share link).
+            mine = BROWSER["who"];
+            BROWSER["who"] = "" if arg in ("", "A") else "-" + re.sub(r"[^A-Za-z0-9]", "", arg);
+            there = sh(["jac", "browse", "eval", "location.href"], project_dir).strip().strip('"');
+            BROWSER["who"] = mine;
+            if not there.startswith("http") { status = "failed"; message = f'open_from "{arg}": that browser has no page open'; break; }
+            sh(["jac", "browse", "open", there], project_dir);
+            wait_snapshot(project_dir, "RootWebArea");
         } elif verb == "type" {
             # Type into whatever has focus (a cell editor opened by a key, a contenteditable), as real key presses.
             tag = sh(["jac", "browse", "eval", "(() => { document.querySelectorAll('[data-jach-focus]').forEach(e => e.removeAttribute('data-jach-focus')); const a = document.activeElement; if (!a || a === document.body) return 'none'; a.setAttribute('data-jach-focus', '1'); return 'ok'; })()"], project_dir);
