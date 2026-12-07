@@ -12,7 +12,7 @@
  "accounts": [
   {
    "username": "demo",
-   "password": "demo-pass-1"
+   "password": "Ledger-Kiwi-58"
   }
  ],
  "actions": [
@@ -31,7 +31,7 @@
     [
      "fill",
      "Password",
-     "demo-pass-1"
+     "Ledger-Kiwi-58"
     ],
     [
      "click",
@@ -75,7 +75,7 @@
     [
      "fill",
      "Password",
-     "demo-pass-1"
+     "Ledger-Kiwi-58"
     ],
     [
      "click",
@@ -151,7 +151,7 @@
     [
      "fill",
      "Password",
-     "demo-pass-1"
+     "Ledger-Kiwi-58"
     ],
     [
      "click",
@@ -217,7 +217,7 @@
     [
      "fill",
      "Password",
-     "demo-pass-1"
+     "Ledger-Kiwi-58"
     ],
     [
      "click",

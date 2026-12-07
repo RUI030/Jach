@@ -12,7 +12,7 @@
  "accounts": [
   {
    "username": "demo",
-   "password": "demo-pass-1"
+   "password": "Calendar-Fig-73"
   }
  ],
  "actions": [
@@ -31,7 +31,7 @@
     [
      "fill",
      "Password",
-     "demo-pass-1"
+     "Calendar-Fig-73"
     ],
     [
      "click",
@@ -84,7 +84,7 @@
     [
      "fill",
      "Password",
-     "demo-pass-1"
+     "Calendar-Fig-73"
     ],
     [
      "click",
@@ -149,7 +149,7 @@
     [
      "fill",
      "Password",
-     "demo-pass-1"
+     "Calendar-Fig-73"
     ],
     [
      "click",

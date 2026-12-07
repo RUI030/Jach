@@ -12,7 +12,7 @@
  "accounts": [
   {
    "username": "owner",
-   "password": "owner-pass-1"
+   "password": "Survey-Plum-46"
   }
  ],
  "actions": [
@@ -31,7 +31,7 @@
     [
      "fill",
      "Password",
-     "owner-pass-1"
+     "Survey-Plum-46"
     ],
     [
      "click",
@@ -74,7 +74,7 @@
     [
      "fill",
      "Password",
-     "owner-pass-1"
+     "Survey-Plum-46"
     ],
     [
      "click",
@@ -121,7 +121,7 @@
     [
      "fill",
      "Password",
-     "owner-pass-1"
+     "Survey-Plum-46"
     ],
     [
      "click",
@@ -178,7 +178,7 @@
     [
      "fill",
      "Password",
-     "owner-pass-1"
+     "Survey-Plum-46"
     ],
     [
      "click",
