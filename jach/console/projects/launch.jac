@@ -7,6 +7,8 @@ import time;
 import signal;
 import subprocess;
 import from .model { Launch }
+import from .keys { saved_keys }
+import from .specs { get_spec }
 import from .store { repo_root, runs_dir, run_path, all_run_ids, ALIVE_RUNS, ENDED_RUNS, SUMMARY_CACHE }
 
 """Processes started by this server, by launch id (a launch from an earlier server is checked by pid)."""
@@ -92,7 +94,8 @@ def launch(kind: str, spec_path: str, spec_id: str, run_id: str, env_extra: dict
     repo = repo_root();
     launch_id = time.strftime("%Y%m%d-%H%M%S") + "-" + kind;
     cmd = ["jac", "run", "jach/core/cli.jac", spec_path];
-    env = {**os.environ, "NO_COLOR": "1", "PYTHONUNBUFFERED": "1", **env_extra};
+    # Saved API keys go to the run's environment but not into the command shown in the log.
+    env = {**os.environ, "NO_COLOR": "1", "PYTHONUNBUFFERED": "1", **saved_keys(), **env_extra};
     logf = open(os.path.join(console_dir(), launch_id + ".log"), "w");
     shown = " ".join([f"{k}={v}" for (k, v) in env_extra.items()] + cmd);
     logf.write(f"$ {shown}\n");
@@ -121,7 +124,8 @@ def settings_env(model_server: str, teacher: str, attempts: int, plan: bool, tun
 """The spec file for a spec id, relative to the repository, or an empty string when there is none."""
 def spec_rel(spec_id: str) -> str {
     if not re.fullmatch(r"[\w.-]+", spec_id) { return ""; }
-    for rel in [f"jach/tasks/{spec_id}.json", "jach/tasks/change/" + spec_id.replace("change-", "", 1) + ".json"] {
+    short = spec_id.replace("change-", "", 1);
+    for rel in [f"jach/tasks/{spec_id}.json", f"jach/tasks/change/{short}.json", f"jach/tasks/user/{spec_id}.json", f"jach/tasks/user/change/{short}.json"] {
         if os.path.isfile(os.path.join(repo_root(), rel)) { return rel; }
     }
     return "";
@@ -131,6 +135,8 @@ def spec_rel(spec_id: str) -> str {
 def:pub start_run(spec_id: str, model_server: str, teacher: str, attempts: int, plan: bool, tuned: bool) -> Launch | None {
     rel = spec_rel(spec_id);
     if not rel or "/change/" in rel { return None; }
+    d = get_spec(spec_id, 0);
+    if d is not None and d.problems { return None; }
     return launch("new", rel, spec_id, "", settings_env(model_server, teacher, attempts, plan, tuned));
 }
 
@@ -150,6 +156,8 @@ def:pub change_request(base_run: str, spec_id: str, model_server: str, teacher: 
     rd = run_path(base_run);
     rel = spec_rel(spec_id);
     if not rd or not rel or "/change/" not in rel { return None; }
+    d = get_spec(spec_id, 0);
+    if d is not None and d.problems { return None; }
     env = settings_env(model_server, teacher, attempts, False, tuned);
     env["JACH_BASE"] = rd;
     return launch("change", rel, spec_id, "", env);

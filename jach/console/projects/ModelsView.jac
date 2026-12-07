@@ -5,7 +5,7 @@ import from .model { ModelsView, ModelServer, ModelFile, GpuInfo }
 import from .models { list_models, start_model, stop_model }
 import from ..project.bits { StatusPill, Panel, when, joined }
 
-"""Where the run form remembers its settings in this browser (the same key RunControls uses)."""
+"""Where the run form remembers its settings in this browser (the same key the run panel uses)."""
 glob RUN_SETTINGS_KEY: str = "jach-console-run-settings";
 
 """One GPU's memory as a bar."""
@@ -80,6 +80,7 @@ def:pub ModelsScreen() -> JsxElement {
         layers: str = "99",
         busy: bool = False,
         message: str = "",
+        force: bool = False,
         inUse: str = "";
 
     def bump() { tick = int(new(Date).getTime()); }  # jac:ignore[W2001]
@@ -106,8 +107,9 @@ def:pub ModelsScreen() -> JsxElement {
         if not port and got is not None { port = str(got.free_port); }
     }
 
-    def pick_file(e: ChangeEvent) { path = e.target.value; message = ""; }
-    def set_path(e: ChangeEvent) { path = e.target.value; message = ""; }
+    def pick_file(e: ChangeEvent) { path = e.target.value; message = ""; force = False; }
+    def set_path(e: ChangeEvent) { path = e.target.value; message = ""; force = False; }
+    def set_force(e: ChangeEvent) { force = bool(e.target.checked); }
     def set_port(e: ChangeEvent) { port = e.target.value; }
     def set_ctx(e: ChangeEvent) { ctx = e.target.value; }
     def set_layers(e: ChangeEvent) { layers = e.target.value; }
@@ -161,7 +163,9 @@ def:pub ModelsScreen() -> JsxElement {
     for f in v.files { if f.path == path { picked = f; } }
     free_gb = 0.0;
     for g in v.gpus { free_gb = free_gb + (g.total_mb - g.used_mb) / 1024; }
-    too_big = picked is not None and picked.size_gb > free_gb * 1.074 and len(v.gpus) > 0;
+    # Weights plus about 15% for the context cache at 64k tokens; a model that does not fit spills to the CPU or fails to load.
+    too_big = picked is not None and picked.size_gb * 1.15 > free_gb * 1.074 and len(v.gpus) > 0;
+    fit_more = int(free_gb * 1.074 / (picked.size_gb * 1.15)) if picked is not None and picked.size_gb > 0 else 0;
     running = [s for s in v.servers if s.state != "exited"];
     ended = [s for s in v.servers if s.state == "exited"];
 
@@ -210,11 +214,17 @@ def:pub ModelsScreen() -> JsxElement {
                         <input value={layers} onChange={set_layers} className="rounded-md border bg-background px-2 py-1.5 font-mono text-sm" /></label>
                 </div>
                 {if too_big and picked is not None {
-                    <p className="text-sm text-amber-700">{"This file is " + str(picked.size_gb) + " GB and the GPU has about " + str(round(free_gb, 1)) + " GiB free, so part of it will run on the CPU (slow) or it will not load. Lower GPU layers, or stop another server first."}</p>
+                    <div className="grid gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        <span>{"This file is " + str(picked.size_gb) + " GB and needs about " + str(round(picked.size_gb * 1.15, 1)) + " GB with its context; the GPU has about " + str(round(free_gb, 1)) + " GiB free. Part of it would run on the CPU (slow), or it would not load. Stop another server first, or lower GPU layers or the context."}</span>
+                        <label className="flex items-center gap-2"><input type="checkbox" checked={force} onChange={set_force} /><span>Start anyway</span></label>
+                    </div>
+                }}
+                {if picked is not None and not too_big and len(v.gpus) > 0 {
+                    <p className="text-xs text-emerald-700">{"Fits in free GPU memory" + (" (room for about " + str(fit_more) + " servers of this size)" if fit_more > 1 else "") + ". One run at a time per server works best."}</p>
                 }}
                 {if message { <p className="text-sm text-red-600">{message}</p> }}
                 <div className="flex items-center gap-3">
-                    <button type="button" onClick={go} disabled={busy or not path or not v.llama}
+                    <button type="button" onClick={go} disabled={busy or not path or not v.llama or (too_big and not force)}
                         className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-40">{"Starting…" if busy else "Start server"}</button>
                     <span className="text-xs text-muted-foreground">Runs llama-server with --jinja on 127.0.0.1 only. Loading takes from seconds to a few minutes; the state turns ready when it answers.</span>
                 </div>

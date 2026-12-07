@@ -55,6 +55,8 @@ obj RunSummary {
 obj ProjectSummary {
     has id: str,
         title: str = "",
+        mine: bool = False,
+        created: float = 0.0,
         level: int = 0,
         difficulty: str = "",
         runs: list[RunSummary] = [];
@@ -298,4 +300,71 @@ obj ModelsView {
         llama: str = "",
         folders: list[str] = [],
         free_port: int = 8791;
+}
+
+"""A model the console can use, offered in the model pickers."""
+obj ModelChoice {
+    has spec: str,
+        label: str = "",
+        kind: str = "",
+        ready: bool = True,
+        note: str = "";
+}
+
+"""The Settings page: which model the assistant and new runs use, and which API keys are saved (never the keys themselves)."""
+obj SettingsView {
+    has assistant_model: str = "",
+        run_model: str = "",
+        openai_key: str = "",
+        anthropic_key: str = "",
+        openai_base: str = "",
+        choices: list[ModelChoice] = [];
+}
+
+"""One browser step of an action: verb, the label or path it acts on, and the text for fill."""
+obj StepDraft {
+    has verb: str = "open",
+        target: str = "",
+        value: str = "";
+}
+
+"""One browser action: a name and its steps."""
+obj ActionDraft {
+    has name: str = "",
+        steps: list[StepDraft] = [];
+}
+
+"""A project's requirement or a change request, as the Spec and Changes tabs show and edit it.
+kind is base or change; a change names its base project, its new actions and the old actions it retires."""
+obj SpecDraft {
+    has id: str,
+        kind: str = "base",
+        title: str = "",
+        goal: str = "",
+        level: int = 0,
+        base: str = "",
+        actions: list[ActionDraft] = [],
+        retire: list[str] = [],
+        base_actions: list[str] = [],
+        editable: bool = False,
+        path: str = "",
+        problems: list[str] = [],
+        updated: float = 0.0;
+}
+
+"""One message of an assistant chat."""
+obj ChatMsg {
+    has role: str,
+        text: str = "",
+        at: float = 0.0,
+        changed: bool = False;
+}
+
+"""An assistant chat about one spec, with the spec as it is now."""
+obj ChatView {
+    has spec_id: str,
+        messages: list[ChatMsg] = [],
+        spec: SpecDraft | None = None,
+        model: str = "",
+        error: str = "";
 }

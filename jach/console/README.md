@@ -15,8 +15,10 @@ Open http://localhost:8780/. Keep `--host 127.0.0.1`: the endpoints that start r
 
 ## What it shows
 
-- **Projects**: one row per project, the most recently active first. A project is the app one task spec describes; its runs include the change requests made on them (`JACH_BASE`). Each row has the latest run's timeline (Scaffold, Plan, Tests, Implement, E2E, Done: green when done, red where it is stuck, grey not reached) and a task progress bar.
-- **A project**, for any of its runs (picker at the top right):
+- **Projects**: one row per project, the most recently active first. A project is the app one task spec describes; its runs include the change requests made on them (`JACH_BASE`). Each row has the latest run's timeline (Scaffold, Plan, Tests, Implement, E2E, Done: green when done, red where it is stuck, grey not reached) and a task progress bar. New project asks for a name, creates an empty spec in `jach/tasks/user/<id>.json` and opens it with the assistant; My projects lists these.
+- **A project**, for any of its runs (picker below the buttons):
+  - Requirement: the spec in its fixed form: title, level, the requirement the coding model reads, and the browser checks (steps as rows: open page, click, type into, expect text, …). The user's own specs are edited here or by the assistant; benchmark specs are read-only. What still stops a run (an empty requirement, no checks, a check that does not start with `open /`) is listed under the editor.
+  - Changes: the project's change requests, each in the same editor, with the old checks it retires as boxes. New change request opens the assistant on an empty one; Run this change runs it on the latest passed run.
   - Overview: the large timeline, counts, the requirement, the run's settings and all runs of the project.
   - Architecture: the built app in four layers (client, entry, server, graph), from each file's declarations, its imports of other project files, and the node and edge types. Box colors follow the task that implements the file.
   - File map: every project file with its description, declarations, owning task and the last step that changed it.
@@ -31,29 +33,49 @@ Open http://localhost:8780/. Keep `--host 127.0.0.1`: the endpoints that start r
   - Sessions: each session's task card and trajectory (replies, tool calls and results, stalls, teacher takeovers).
   - Files: a file's current text, or any version recorded by `write`, `edit` or an admin, with the lines that step changed. Versions are rebuilt from `events.jsonl`, starting from `jach/template`.
   - Tests & E2E: the unit tests and browser actions with their last results.
+- **The assistant** (Assistant at the top right, or `?assistant=1`): a chat on the right about the requirement or a change request, with the model chosen in Settings. It asks what the app should do, at most two questions at a time, and writes the answers into the spec, which the page shows beside the chat; the user can also edit the spec by hand and the assistant sees the edits. Chats are kept in `runs/.console/chats/`.
+- **The run panel** (New run, Resume, Run this change): a drawer that says what the run will do, the model that writes the code, tries per task, plan first, and under advanced the helper model (`JACH_TEACHER`) and `JACH_TUNED`. It will not start while the spec has problems, and asks before a second run on a llama-server that is already serving one.
 - **Launches**: the runs the console started, whether each is still going, and the end of its output.
-- **Models**: the llama-servers runs talk to, and the GPU's memory. Pick a `.gguf` file (or type a path), a port, the context and the GPU layers, and Start server runs `llama-server --jinja` on 127.0.0.1; the row turns from loading to ready when it answers. Use for new runs makes it the New run form's model server; Stop ends it. A llama-server started elsewhere on a usual port (8791-8799, 8080) is listed too, but only the console's own can be stopped here.
+- **Models**: the llama-servers runs talk to, and the GPU's memory. Pick a `.gguf` file (or type a path), a port, the context and the GPU layers, and Start server runs `llama-server --jinja` on 127.0.0.1; the row turns from loading to ready when it answers. Use for new runs makes it the run panel's model; Stop ends it. A llama-server started elsewhere on a usual port (8791-8799, 8080) is listed too, but only the console's own can be stopped here. A file that does not fit in the free GPU memory (weights plus about 15% for a 64k context) starts only after Start anyway.
+- **Settings**: the assistant's model, the default model for new runs, and the Claude and OpenAI API keys (plus an OpenAI-style server address). Keys are kept in `runs/.console/settings.json` (mode 600), shown only as their last four characters, and passed to the runs the console starts. Test this model sends one short message.
 
 Pages refresh every few seconds, so a live run moves on its own.
 
 ## Starting runs
 
-New run, Resume, Change request and Stop run sit at the top right of a project. They run `jac run jach/core/cli.jac` in the repository with the settings from the form (`JACH_MODEL_SERVER`, `JACH_TEACHER`, `JACH_ATTEMPTS`, `JACH_PLAN`, `JACH_TUNED`; `JACH_RESUME` or `JACH_BASE` as needed), detached from the console, so a run keeps going if the console stops. Launches and their output are kept in `runs/.console/`. The form says whether a llama-server is ready at the model server address and offers the ready ones. Stop sends SIGINT (the harness stops the app it started), then SIGTERM, then SIGKILL.
+New run, Resume and Stop run sit at the top right of a project; a change request runs from the Changes tab. They run `jac run jach/core/cli.jac` in the repository with the settings from the run panel (`JACH_MODEL_SERVER`, `JACH_TEACHER`, `JACH_ATTEMPTS`, `JACH_PLAN`, `JACH_TUNED`; `JACH_RESUME` or `JACH_BASE` as needed) and the saved API keys, detached from the console, so a run keeps going if the console stops. Launches and their output are kept in `runs/.console/`; the keys are not written into the logged command. Stop sends SIGINT (the harness stops the app it started), then SIGTERM, then SIGKILL.
+
+## Models
+
+A model is named by a spec, the same in the console and in `JACH_MODEL_SERVER` / `JACH_TEACHER` (see `jach/core/llm.jac`, which the console links as `projects/llm.jac`):
+
+| Spec | Model |
+|---|---|
+| `http://127.0.0.1:8791` | a llama.cpp `llama-server` (the harness uses its `/apply-template` and `/completion`) |
+| `anthropic:claude-opus-5-5` | the Claude API (`ANTHROPIC_API_KEY`) |
+| `openai:gpt-5.1` | the OpenAI API (`OPENAI_API_KEY`; `OPENAI_BASE_URL` for any OpenAI-style server, such as vLLM) |
+| `claude-cli:sonnet` | `claude -p` with the Claude Code account this computer is signed in to |
+| `codex-cli` or `codex-cli:<model>` | `codex exec` with the signed-in Codex account |
+
+For a model that is not a llama-server, the harness renders the same Qwen-style transcript itself (tools in the system message, calls as `<tool_call><function=…>`) and the model continues it as its assistant, as the teacher server does. The assistant defaults to `claude-cli:sonnet` when `claude` is installed.
 
 ## Model servers
 
-The harness calls llama-server's own `/completion` and `/apply-template`, so a run's model server must be llama.cpp's `llama-server` (an OpenAI-only server does not work). The console finds the binary through `JACH_LLAMA_SERVER`, then `PATH`, then `~/.unsloth/llama.cpp/build/bin` and `~/llama.cpp/build/bin`. It looks for `.gguf` files in `JACH_MODEL_DIRS` (folders separated by `:`), `~/.cache/huggingface/hub`, `~/.cache/llama.cpp`, `~/models`, `~/.unsloth/studio/exports` and `~/.lmstudio/models`, leaving out vision projectors, draft heads and adapters. Servers it started are kept in `runs/.console/models.json`, their output in `runs/.console/models/`; they keep running if the console stops.
+The Models page starts llama.cpp's `llama-server`. The console finds the binary through `JACH_LLAMA_SERVER`, then `PATH`, then `~/.unsloth/llama.cpp/build/bin` and `~/llama.cpp/build/bin`. It looks for `.gguf` files in `JACH_MODEL_DIRS` (folders separated by `:`), `~/.cache/huggingface/hub`, `~/.cache/llama.cpp`, `~/models`, `~/.unsloth/studio/exports` and `~/.lmstudio/models`, leaving out vision projectors, draft heads and adapters. Servers it started are kept in `runs/.console/models.json`, their output in `runs/.console/models/`; they keep running if the console stops.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `main.jac` | Entry: names every endpoint, mounts the router |
-| `pages/` | Routes: `/` (projects), `/p/<id>` (one project), `/launches`, `/models` |
+| `pages/` | Routes: `/` (projects), `/p/<id>` (one project), `/launches`, `/models`, `/settings` |
 | `projects/model.jac` | The records shared by server and page |
 | `projects/store.jac` | Server: reads runs, specs, files, sessions and tests |
 | `projects/launch.jac` | Server: starts, resumes and stops runs |
 | `projects/models.jac`, `projects/ModelsView.jac` | Server and page: model files, llama-servers, starting and stopping them |
+| `projects/settings.jac`, `projects/keys.jac`, `projects/SettingsView.jac`, `projects/ModelPicker.jac` | Model settings and API keys, and the model picker |
+| `projects/specs.jac` | Server: the user's projects and change requests (create, read, edit, check) |
+| `projects/chat.jac`, `projects/llm.jac` | Server: the assistant, and the model client shared with the harness |
 | `projects/task_detail.jac` | Server: one task's attempts, failures, proof and changed files, for the drawer |
 | `projects/ProjectsTable.jac`, `projects/LaunchesView.jac` | The Projects and Launches pages |
-| `project/` | The project page (`ProjectShell.jac`), one file per tab, the task drawer (`TaskDrawer.jac`), the timeline and shared pieces |
+| `project/` | The project page (`ProjectShell.jac`), one file per tab, the spec editor (`SpecEditor.jac`), the drawers (`TaskDrawer.jac`, `RunPanel.jac`, `ChatPanel.jac`), the timeline and shared pieces |

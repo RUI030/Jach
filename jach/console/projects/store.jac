@@ -63,7 +63,9 @@ def read_json(path: str, fallback: any) -> any {
 """A task spec by id: jach/tasks/<id>.json, or jach/tasks/change/<id without change->.json."""
 def spec_file(spec_id: str) -> dict[str, any] {
     base = os.path.join(repo_root(), "jach", "tasks");
-    for p in [os.path.join(base, spec_id + ".json"), os.path.join(base, "change", spec_id.replace("change-", "", 1) + ".json")] {
+    short = spec_id.replace("change-", "", 1);
+    for p in [os.path.join(base, spec_id + ".json"), os.path.join(base, "change", short + ".json"),
+              os.path.join(base, "user", spec_id + ".json"), os.path.join(base, "user", "change", short + ".json")] {
         if os.path.isfile(p) { return read_json(p, {}); }
     }
     return {};
@@ -242,7 +244,21 @@ def:pub list_projects(stamp: int) -> list[ProjectSummary] {
         }
         projects[pid].runs.append(r);
     }
-    def last_seen(p: ProjectSummary) -> float { return p.runs[-1].ended if p.runs else 0.0; }
+    # The user's own projects show up before their first run, and are marked as theirs.
+    udir = os.path.join(repo_root(), "jach", "tasks", "user");
+    try { unames = sorted(os.listdir(udir)); } except Exception { unames = []; }
+    for n in unames {
+        if not n.endswith(".json") { continue; }
+        spec = read_json(os.path.join(udir, n), {});
+        pid = str(spec.get("id", ""));
+        if not pid { continue; }
+        if pid not in projects {
+            projects[pid] = ProjectSummary(id=pid, title=str(spec.get("title", pid)), level=int(spec.get("level", 0) or 0), difficulty=str(spec.get("difficulty", "")));
+        }
+        projects[pid].mine = True;
+        projects[pid].created = float(spec.get("created", 0) or os.path.getmtime(os.path.join(udir, n)));
+    }
+    def last_seen(p: ProjectSummary) -> float { return p.runs[-1].ended if p.runs else p.created; }
     return sorted(list(projects.values()), key=last_seen, reverse=True);
 }
 
@@ -553,7 +569,7 @@ def:pub get_tests(run_id: str, stamp: int) -> TestsView | None {
 def:pub list_specs(stamp: int) -> list[SpecRow] {
     base = os.path.join(repo_root(), "jach", "tasks");
     out: list[SpecRow] = [];
-    for (folder, kind) in [(base, "base"), (os.path.join(base, "change"), "change")] {
+    for (folder, kind) in [(base, "base"), (os.path.join(base, "change"), "change"), (os.path.join(base, "user"), "base"), (os.path.join(base, "user", "change"), "change")] {
         try { names = sorted(os.listdir(folder)); } except Exception { continue; }
         for n in names {
             if not n.endswith(".json") { continue; }

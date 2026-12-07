@@ -1,12 +1,14 @@
-"""The project page: header, run picker, run controls, the eight tabs and the task drawer. It owns the page's state and refreshes every few seconds.
-The open task and its run are in the address (?run=<id>&task=<id>), so a task can be linked to and Back closes it."""
+"""The project page: header, run picker, the run buttons, the tabs, and one drawer on the right (a task, the run panel, or the assistant).
+It owns the page's state and refreshes every few seconds. The open task and its run are in the address (?run=<id>&task=<id>),
+so a task can be linked to and Back closes it; ?assistant=1 opens the assistant on the requirement."""
 import from "react" { useEffect }
 import from "@jac/runtime" { Link, useLocation, useNavigate }
 import from ..projects.model {
-    ProjectSummary, RunSummary, RunDetail, FileInfo, ArchBox, SessionView, FileView, TestsView, SpecRow, Launch, TaskView, TaskRow
+    ProjectSummary, RunSummary, RunDetail, FileInfo, ArchBox, SessionView, FileView, TestsView, SpecRow, Launch, TaskView, TaskRow, SpecDraft
 }
 import from ..projects.store { list_projects, get_run, get_files, get_architecture, get_session, get_file_view, get_tests, list_specs }
-import from ..projects.launch { list_launches }
+import from ..projects.launch { list_launches, stop_launch }
+import from ..projects.specs { get_spec, save_spec, list_changes, create_change, delete_spec }
 import from ..projects.task_detail { get_task }
 import from .Timeline { TaskProgress }
 import from .bits { StatusPill, PickButton }
@@ -18,9 +20,12 @@ import from .TasksTab { TasksTab }
 import from .SessionsTab { SessionsTab }
 import from .FilesTab { FilesTab }
 import from .TestsTab { TestsTab }
-import from .RunControls { RunControls }
+import from .RunPanel { RunPanel }
+import from .ChatPanel { ChatPanel }
+import from .ChangesTab { RequirementTab, ChangesTab }
 import from .TaskDrawer { TaskDrawer }
 
+glob SPEC_TABS: list[tuple[str, str]] = [("spec", "Requirement"), ("changes", "Changes")];
 glob TABS: list[tuple[str, str]] = [
     ("overview", "Overview"), ("arch", "Architecture"), ("map", "File map"), ("plan", "Plan"),
     ("tasks", "Tasks"), ("sessions", "Sessions"), ("files", "Files"), ("tests", "Tests & E2E")
@@ -58,6 +63,13 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         specs: list[SpecRow] = [],
         taskId: str = "",
         taskView: TaskView | None = None,
+        spec: SpecDraft | None = None,
+        changes: list[SpecDraft] = [],
+        changeId: str = "",
+        panel: str = "",
+        runMode: str = "",
+        chatSpec: str = "",
+        saving: bool = False,
         tick: int = 0,
         missing: bool = False,
         failed: str = "";
@@ -72,11 +84,14 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         t = query_value(search, "task");
         r = query_value(search, "run");
         taskId = t;
+        if t { panel = ""; }
         if r { runId = r; }
+        if query_value(search, "assistant") == "1" { chatSpec = projectId; panel = "chat"; tab = "spec"; }
     }
     useEffect(lambda { read_address(); }, [loc.search]);
 
     useEffect(lambda {
+        bump();
         timer = setInterval(lambda { bump(); }, 3000);
         return lambda { clearInterval(timer); };
     }, []);
@@ -86,6 +101,8 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
     }
 
     async can with (tick, projectId, runId, tab, sessionId, filePath, fileVersion, taskId) entry {
+        # The first read waits for a fresh stamp, so a project created a moment ago is not missed by a cached list.
+        if tick == 0 { return; }
         try {
             launches = await list_launches(tick);
             found: ProjectSummary | None = None;
@@ -93,6 +110,14 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
             project = found;
             missing = found is None;
             if found is None { return; }
+            spec = await get_spec(projectId, tick);
+            changes = await list_changes(projectId, tick);
+            if len(found.runs) == 0 {
+                detail = None;
+                if tab not in ["spec", "changes"] { tab = "spec"; }
+                failed = "";
+                return;
+            }
             rid = runId if runId else found.runs[len(found.runs) - 1].run;
             got = await get_run(rid, tick);
             detail = got;
@@ -124,7 +149,7 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         }
     }
 
-    def pick_tab(v: str) { tab = v; }
+    def pick_tab(v: str) { tab = v; bump(); }
     def pick_run(e: ChangeEvent) {
         runId = e.target.value;
         taskView = None;
@@ -173,59 +198,155 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
     }, [taskId, detail]);
     def path_changed(p: str) { filePath = p; fileVersion = -1; fileView = None; }
     def pick_version(v: int) { fileVersion = v; }
-    def launched(lid: str) { runId = ""; bump(); }
+    def launched(lid: str) { runId = ""; panel = ""; tab = "overview"; bump(); }
+
+    """Open one drawer on the right; a task drawer closes first."""
+    def open_panel(which: str) {
+        if taskId { close_task(); }
+        panel = which;
+    }
+    def close_panel() { panel = ""; }
+    def open_run(mode: str) { runMode = mode; open_panel("run"); }
+    def pick_new_run(e: MouseEvent) { open_run("new"); }
+    def pick_resume(e: MouseEvent) { open_run("resume"); }
+    def open_chat(sid: str) { chatSpec = sid; open_panel("chat"); }
+    """The assistant works on the requirement of the user's own project, else on the change request in view (a new one when there is none)."""
+    def pick_assistant(e: MouseEvent) {
+        shown_change = changeId if changeId else (changes[0].id if len(changes) > 0 else "");
+        editable_change = "";
+        for c in changes { if c.id == shown_change and c.editable { editable_change = c.id; } }
+        if project is not None and project.mine and tab != "changes" { open_chat(projectId); }
+        elif editable_change { changeId = editable_change; open_chat(editable_change); }
+        elif project is not None and project.mine { open_chat(projectId); }
+        else { tab = "changes"; new_change(); }
+    }
+    def pick_changes(e: MouseEvent) { tab = "changes"; bump(); }
+    def spec_changed() { bump(); }
+
+    async def save_it(d: SpecDraft) -> None {
+        saving = True;
+        got = await save_spec(d);
+        saving = False;
+        if got is not None and got.kind == "base" { spec = got; }
+        bump();
+    }
+    def save_draft(d: SpecDraft) { save_it(d); }
+
+    async def new_change() -> None {
+        cid = await create_change(projectId, "");
+        if cid {
+            changeId = cid;
+            changes = await list_changes(projectId, 0);
+            open_chat(cid);
+        }
+    }
+    def make_change() { new_change(); }
+    def pick_change(cid: str) { changeId = cid; }
+    def run_change(cid: str) { changeId = cid; open_run("change"); }
+    async def remove_change(cid: str) -> None {
+        await delete_spec(cid);
+        changeId = "";
+        changes = await list_changes(projectId, 0);
+    }
+    def drop_change(cid: str) { remove_change(cid); }
+
+    async def stop_running(lid: str) -> None {
+        await stop_launch(lid);
+        bump();
+    }
 
     if missing {
         return <div className="grid gap-3"><Link to="/" className="text-sm text-blue-600">← Projects</Link><p>{"No project named " + projectId + "."}</p></div>;
     }
-    if project is None or detail is None {
+    if project is None or (detail is None and len(project.runs) > 0) {
         return <div className="grid gap-3"><Link to="/" className="text-sm text-blue-600">← Projects</Link><p className="text-sm text-muted-foreground">Reading the runs…</p></div>;
     }
 
-    run = detail.summary;
-    latest = project.runs[len(project.runs) - 1].run;
+    run: RunSummary | None = detail.summary if detail is not None else None;
+    latest = project.runs[len(project.runs) - 1].run if len(project.runs) > 0 else "";
     newest_first: list[RunSummary] = [];
     for r in project.runs { newest_first = [r] + newest_first; }
+    passed_base: RunSummary | None = None;
+    if run is not None and run.outcome == "passed" { passed_base = run; }
+    else { for r in project.runs { if r.outcome == "passed" { passed_base = r; } } }
+    running: Launch | None = None;
+    for l in launches { if l.alive and run is not None and l.run == run.run { running = l; } }
+    can_resume = run is not None and run.outcome in ["stopped", "failed"] and running is None;
     shown_session = sessionId if sessionId else (session.id if session is not None else "");
     shown_path = filePath if filePath else (fileView.path if fileView is not None else "");
+    run_change_spec: SpecDraft | None = None;
+    for c in changes { if c.id == changeId { run_change_spec = c; } }
+    panel_problems: list[str] = (run_change_spec.problems if run_change_spec is not None else []) if runMode == "change" else (spec.problems if spec is not None else []);
+    chat_kind = "change" if chatSpec != projectId else "base";
+    chat_title = project.title;
+    for c in changes { if c.id == chatSpec { chat_title = c.title if c.title else "new change"; } }
+    tabs = SPEC_TABS + (TABS if len(project.runs) > 0 else []);
+    def stop_it(e: MouseEvent) { if running is not None { stop_running(running.id); } }
 
-    <div className={"grid gap-4 " + ("xl:pr-[624px]" if taskId else "")}>
+    # Leave room for the open drawer, so the header's buttons stay visible beside it.
+    room = "xl:pr-[624px]" if taskId else ("md:pr-[440px] xl:pr-[500px]" if panel != "" else "");
+    <div className={"grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 " + room}>
         <div className="text-sm text-muted-foreground"><Link to="/" className="text-blue-600 hover:underline">Projects</Link>{" / " + project.id}</div>
-        <div className="flex flex-wrap items-start gap-4">
-            <div className="grid gap-2">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+            <div className="grid min-w-0 gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-xl font-bold">{project.title}</h1>
-                    <span className="rounded border px-1.5 font-mono text-xs text-muted-foreground">{"L" + str(project.level) + (" · " + project.difficulty if project.difficulty else "")}</span>
-                    {if run.live { <StatusPill status="running" label="live" /> }}
+                    {if project.level > 0 { <span className="rounded border px-1.5 font-mono text-xs text-muted-foreground">{"L" + str(project.level) + (" · " + project.difficulty if project.difficulty else "")}</span> }}
+                    {if project.mine { <span className="rounded border border-blue-200 bg-blue-50 px-1.5 text-xs text-blue-700">mine</span> }}
+                    {if run is not None and run.live { <StatusPill status="running" label="live" /> }}
                 </div>
-                <TaskProgress tasks={run.tasks} />
+                {if run is not None { <TaskProgress tasks={run.tasks} /> } else { <span className="text-sm text-muted-foreground">Not built yet.</span> }}
             </div>
             <span className="flex-1"></span>
-            <div className="grid justify-items-end gap-2">
-                <select value={run.run} onChange={pick_run} className="max-w-full rounded-md border bg-card px-2 py-1.5 font-mono text-xs">
-                    {for r in newest_first { <option key={r.run} value={r.run}>{run_label(r, r.run == latest)}</option> }}
-                </select>
-                <RunControls project={project} run={run} specs={specs} launches={launches} onLaunched={launched} />
+            <div className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
+                    {if running is not None { <button type="button" onClick={stop_it} className="rounded-md border px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Stop run</button> }}
+                    <button type="button" onClick={pick_assistant} aria-pressed={panel == "chat"} className={"rounded-md border px-3 py-1.5 text-sm " + ("bg-muted" if panel == "chat" else "hover:bg-muted")}>Assistant</button>
+                    {if len(project.runs) > 0 { <button type="button" onClick={pick_changes} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Change request</button> }}
+                    {if can_resume { <button type="button" onClick={pick_resume} aria-pressed={panel == "run" and runMode == "resume"} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Resume</button> }}
+                    <button type="button" onClick={pick_new_run} aria-pressed={panel == "run" and runMode == "new"} className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">New run</button>
+                </div>
+                {if run is not None {
+                    <select value={run.run} onChange={pick_run} aria-label="Run shown" className="max-w-full justify-self-end rounded-md border bg-card px-2 py-1.5 font-mono text-xs">
+                        {for r in newest_first { <option key={r.run} value={r.run}>{run_label(r, r.run == latest)}</option> }}
+                    </select>
+                }}
             </div>
         </div>
         {if failed { <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{"Could not read the run: " + failed}</div> }}
         <nav className="flex gap-1 overflow-x-auto border-b pb-1">
-            {for (key, label) in TABS { <PickButton key={key} value={key} label={label} active={tab == key} onPick={pick_tab} /> }}
+            {for (key, label) in tabs { <PickButton key={key} value={key} label={label} active={tab == key} onPick={pick_tab} extra="shrink-0 whitespace-nowrap" /> }}
         </nav>
-        {if tab == "overview" { <OverviewTab detail={detail} project={project} /> }}
-        {if tab == "arch" { <ArchitectureTab boxes={arch} /> }}
-        {if tab == "map" { <FileMapTab files={files} selected={filePath} onPick={pick_file} onOpen={open_file} /> }}
-        {if tab == "plan" { <PlanTab detail={detail} /> }}
-        {if tab == "tasks" { <TasksTab tasks={run.tasks} sessions={run.sessions} selected={taskId} onOpen={open_task} /> }}
-        {if tab == "sessions" { <SessionsTab sessions={run.sessions} selected={shown_session} view={session} onPick={pick_session} /> }}
-        {if tab == "files" { <FilesTab files={files} path={shown_path} view={fileView} onPath={path_changed} onVersion={pick_version} /> }}
-        {if tab == "tests" {
-            if tests is not None { <TestsTab tests={tests} /> }
-            else { <p className="text-sm text-muted-foreground">Reading tests…</p> }
+        {if tab == "spec" { <RequirementTab spec={spec} saving={saving} onSave={save_draft} onAsk={open_chat} /> }}
+        {if tab == "changes" {
+            <ChangesTab changes={changes} selected={changeId} base={passed_base} saving={saving} onPick={pick_change} onNew={make_change}
+                onSave={save_draft} onAsk={open_chat} onRun={run_change} onDelete={drop_change} />
         }}
-        {if taskId {
-            <TaskDrawer taskId={taskId} view={taskView} tasks={run.tasks} onGo={open_task} onClose={close_task}
-                onSession={session_from_task} onFile={file_from_task} />
+        {if detail is not None and run is not None {
+            <>
+                {if tab == "overview" { <OverviewTab detail={detail} project={project} /> }}
+                {if tab == "arch" { <ArchitectureTab boxes={arch} /> }}
+                {if tab == "map" { <FileMapTab files={files} selected={filePath} onPick={pick_file} onOpen={open_file} /> }}
+                {if tab == "plan" { <PlanTab detail={detail} /> }}
+                {if tab == "tasks" { <TasksTab tasks={run.tasks} sessions={run.sessions} selected={taskId} onOpen={open_task} /> }}
+                {if tab == "sessions" { <SessionsTab sessions={run.sessions} selected={shown_session} view={session} onPick={pick_session} /> }}
+                {if tab == "files" { <FilesTab files={files} path={shown_path} view={fileView} onPath={path_changed} onVersion={pick_version} /> }}
+                {if tab == "tests" {
+                    if tests is not None { <TestsTab tests={tests} /> }
+                    else { <p className="text-sm text-muted-foreground">Reading tests…</p> }
+                }}
+                {if taskId {
+                    <TaskDrawer taskId={taskId} view={taskView} tasks={run.tasks} onGo={open_task} onClose={close_task}
+                        onSession={session_from_task} onFile={file_from_task} />
+                }}
+            </>
+        }}
+        {if panel == "run" {
+            <RunPanel key={runMode + changeId} mode={runMode} project={project} run={(passed_base if runMode == "change" else run)} change={run_change_spec}
+                problems={panel_problems} launches={launches} onClose={close_panel} onLaunched={launched} />
+        }}
+        {if panel == "chat" and chatSpec {
+            <ChatPanel specId={chatSpec} specTitle={chat_title} kind={chat_kind} onClose={close_panel} onChanged={spec_changed} />
         }}
     </div>
 }
