@@ -199,6 +199,8 @@ def run_tool(project_dir: str, name: str, args: dict, port: int = 8795) -> dict 
         if os.path.isfile(full) and open(full).read() == content {
             return result("refused", path, f"refused: {path} already has this content.", "no-change");
         }
+        # A new file may sit in a folder that does not exist yet (pages/notes/[id].jac): make it.
+        os.makedirs(os.path.dirname(full), exist_ok=True);
         with open(full, "w") as f { f.write(content); }
         return after_change(project_dir, path, f"wrote {path}");
     }
