@@ -229,7 +229,7 @@ SKETCHPAD = dict(
     labels=AUTH + """My drawings: "New drawing" opens an input "Drawing name" and a "Create" button; each drawing's name is a link to
 its editor and its row shows the count as "1 element" or "N elements". Editor: the drawing surface (canvas or SVG) has the
 aria-label "Drawing canvas"; tool buttons are named "Hand", "Select", "Rectangle", "Ellipse", "Line", "Arrow", "Pencil", "Text";
-"Undo", "Redo", "Zoom in", "Zoom out" buttons; the zoom percentage is shown as e.g. "100%"; the save marker reads "Saving…" or
+"Undo", "Redo", "Zoom in", "Zoom out" buttons; a "Sketchy" switch; the zoom percentage is shown as e.g. "100%"; the save marker reads "Saving…" or
 "Saved"; a "My drawings" link goes back.""" + LABEL_NOTE,
     actions=[
         act("draw two elements", *signup("ada", "ada-pass-77"), ("click", "New drawing"), ("fill", "Drawing name", "Floor plan"),

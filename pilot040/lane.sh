@@ -15,7 +15,7 @@ L=$HERE/lanes/$LANE; mkdir -p "$L/bin" "$L/cache40/pg" "$L/cache36/pg" "$HERE/lo
 [ -d "$L/cache36/pg/dist" ] || cp -r ~/.cache/jac/pg/dist "$L/cache36/pg/" 2>/dev/null
 cat > "$L/bin/jac" <<W
 #!/bin/sh
-export JAC_CACHE_HOME="$L/cache40" JAC_SERVE_WORKERS=2
+export JAC_CACHE_HOME="$L/cache40" JAC_SERVE_WORKERS=1
 exec $JAC040 "\$@"
 W
 chmod +x "$L/bin/jac"

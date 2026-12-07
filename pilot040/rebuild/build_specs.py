@@ -18,11 +18,28 @@ STACK = ("Jac. The project was just created with `jac create --use jac-shadcn` (
 NATIVE = re.search(r"## Jac-native paragraph.*?```text\n(.*?)```", SHARED, re.S).group(1).strip()
 
 
+# Live updates (decided with the user 2026-12-07): the specs only ask for "within N seconds", which polling the whole state
+# meets; the review found every live app polling. Tasks with live behaviour get this paragraph after the UI labels.
+PUSH = {
+    "two-way": ("**Live updates.** Push changes from the server; do not poll the whole state. For a live room where every "
+                "client sends and receives, use a WebSocket walker: `@restspec(protocol=APIProtocol.WEBSOCKET)` on an `async walker`, "
+                "with `broadcast=True` to reach every connected client (`jac guide jac-sv-deploy`, WebSockets; client side: "
+                "`jac guide jac-cl-js-interop`, WebSocket recipe). A broadcast reaches every client connected to that walker, so put the "
+                "room in each message and let each page keep only its own room's. Send each change on its own, not the whole state."),
+    "one-way": ("**Live updates.** Push changes from the server; do not poll the whole state. Stream them from an endpoint "
+                "that reports a generator (server-sent events; `jac guide jac-sv-streaming`, including how the browser reads "
+                "the stream), or use a WebSocket walker (`jac guide jac-sv-deploy`, WebSockets)."),
+}
+LIVE = {"liveboard": "two-way", "coderoom": "two-way", "chatline": "two-way", "livepoll": "one-way", "orderup": "one-way",
+        "formbuilder": "one-way", "characterchat": "one-way", "flowbuilder": "one-way"}
+
+
 def goal(task: str, app: str, labels: str) -> str:
     spec = (HERE / task / "spec.md").read_text()
     spec = spec.replace("{APP}", app).replace("{STACK}", STACK)
     spec = re.sub(r"\n*When you are done, tell me the exact command\(s\) to start the app and the URL to open\.\s*$", "", spec)
-    return f"{spec.strip()}\n\n**UI labels.** {labels.strip()}\n\n{NATIVE}"
+    live = f"\n\n{PUSH[LIVE[task]]}" if task in LIVE else ""
+    return f"{spec.strip()}\n\n**UI labels.** {labels.strip()}{live}\n\n{NATIVE}"
 
 
 def act(name, *steps):

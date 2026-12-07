@@ -1,4 +1,4 @@
-Build a web app called **{APP}**: a sketching canvas with a hand-drawn look, where each user keeps a
+Build a web app called **{APP}**: a sketching canvas with an optional hand-drawn look, where each user keeps a
 list of saved drawings.
 
 **Stack.** {STACK}
@@ -18,9 +18,11 @@ drawings. Everything must still be there after the server restarts.
    and a link back to My drawings.
    - A tool bar with eight tools, each also on a number key: 1 Hand (pan), 2 Select, 3 Rectangle,
      4 Ellipse, 5 Line, 6 Arrow, 7 Pencil, 8 Text. The active tool is highlighted.
-   - Rectangle, Ellipse, Line and Arrow: press, drag and release to draw. Shapes are drawn in a
-     sketchy, hand-drawn style (slightly wobbly strokes), black on white. An arrow has a head at the
-     end where the drag stopped.
+   - Rectangle, Ellipse, Line and Arrow: press, drag and release to draw, black on white. An arrow has
+     a head at the end where the drag stopped.
+   - A "Sketchy" switch in the tool bar (off by default) draws every element of the drawing in a
+     hand-drawn style (slightly wobbly strokes) instead of clean lines; turning it off goes back. The
+     setting is saved with the drawing. This is an extra: build it after everything else works.
    - Pencil: a freehand stroke following the mouse.
    - Text: click to place a text box, type, then press Escape or click elsewhere to finish. Empty
      text is not kept.
