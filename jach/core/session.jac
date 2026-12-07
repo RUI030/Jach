@@ -172,7 +172,8 @@ walker Session {
             return {"status": "refused", "target": tpath, "code": "not-read", "message": "read the file first",
                     "text": f"refused: read {tpath} first."};
         }
-        if self.frozen and call["tool"] in ["write", "edit"] and tpath.endswith(".test.jac") {
+        # Frozen means the tests written before the tasks cannot change; a new test file adds tests and is welcome.
+        if self.frozen and call["tool"] in ["write", "edit"] and tpath.endswith(".test.jac") and os.path.isfile(os.path.join(self.project_dir, tpath)) {
             return {"status": "refused", "target": tpath, "code": "frozen", "message": "tests are frozen",
                     "text": f"refused: {tpath} holds the tests written before the tasks; they cannot change. Change the code until they pass."};
         }
