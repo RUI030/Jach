@@ -1,0 +1,228 @@
+{
+ "id": "rebuild-shopfront",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "ShopFront",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **ShopFront**: an online shop with a catalogue, a cart, checkout with stock control,\norder history and an admin area. There is no payment step.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `shopfront.json` is in the project root.\n\n**Data.** `shopfront.json` has an `admin` account (`name`, `email`, `password` in plain text: store it\nhashed) and a list of `products`, each with `id`, `name`, `description`, `price`, `category`, `stock`\nand `image_url` (may be empty: show a placeholder). On first start the app loads this file.\nEverything must still be there after the server restarts.\n\n**Accounts.** Customers sign up with name, email and password (emails are unique) and log in. Guests\ncan browse; adding to the cart, the cart, checkout and orders need a logged-in customer (guests are\nsent to the login page). The admin logs in like anyone else and also sees the Admin pages; everyone\nelse is refused there, by the server as well.\n\n**Pages.** A top bar on every page: shop name, Products, Cart with a badge, Orders, Admin (admin only),\nand Log in / Log out. The badge shows the total quantity in the cart. It updates as soon as items are\nadded, changed or removed, on every page, without reloading, and shows 0 after checkout.\n\n1. **Products** (home page): a grid of product cards with name, price, category, and \"Out of stock\"\n   when stock is 0. A search box (words in the name or description, any case), a category filter and a\n   sort (name, price low to high, price high to low); they combine. Each card has **Add to cart**\n   (disabled when out of stock) and links to the product page.\n2. **Product page**: every field, the stock left (\"3 left\"), a quantity input and **Add to cart**.\n3. **Cart**: one line per product with name, unit price, quantity −/+ buttons, line total and Remove;\n   then subtotal, shipping and total. Shipping is 5.00 when the subtotal is under 50.00, else free.\n   The cart is saved on the server, so it survives reloads and logging in from another browser.\n   It always uses current product prices.\n4. **Checkout**: shipping name, address, city and postal code (all required), the order summary and\n   **Place order**.\n5. **Orders**: the customer's own orders, newest first: order number, date, items with quantities and\n   prices, total and status.\n6. **Admin, Products**: a table of every product with name, category, price and stock; **Add product**,\n   **Edit** and **Delete** (with confirmation). Name and category are required, price must be more\n   than 0, stock must be a whole number 0 or more.\n7. **Admin, Orders**: every order from every customer, newest first, with customer email, total and\n   status, and buttons to move the status.\n\n**Rules.**\n- A cart line's quantity can never go above the product's current stock; trying shows \"Only N left\".\n- Placing an order checks every line against current stock and reduces stock in one step. If any line\n  asks for more than is left, the whole order is refused with a message naming the product, nothing is\n  changed, and the cart keeps its items. Two customers can never buy the same last item.\n- A placed order empties the cart and keeps each item's name and price as they were at checkout, so\n  later product edits or deletions do not change past orders. Order numbers start at 1.\n- Statuses: Placed → Shipped → Delivered, or Placed → Cancelled. Cancelling puts the items back in stock.\n- Deleting a product removes it from the catalogue and from every cart.\n\n**UI labels.** The top bar's cart link reads \"Cart (N)\" with N the total quantity. Log in: inputs \"Email\" and \"Password\", button\n\"Log in\", link \"Sign up\". Sign up: inputs \"Name\", \"Email\", \"Password\", button \"Create account\". The catalogue search box is an input\nlabelled \"Search products\". Checkout: inputs \"Name\", \"Address\", \"City\", \"Postal code\" and a \"Place order\" button; the cart page has a\n\"Checkout\" button. Each product's name is a link to its product page. An input's label may be its <label> text or its placeholder.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "shopfront/shopfront.json"
+ ],
+ "actions": [
+  {
+   "name": "guest catalogue",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "expect",
+     "Desk Lamp"
+    ],
+    [
+     "expect",
+     "Out of stock"
+    ],
+    [
+     "fill",
+     "Search products",
+     "lamp"
+    ],
+    [
+     "expect",
+     "Desk Lamp"
+    ],
+    [
+     "expect_not",
+     "Smart Watch"
+    ]
+   ]
+  },
+  {
+   "name": "sign up and cart",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "click",
+     "Sign up"
+    ],
+    [
+     "fill",
+     "Name",
+     "Rae Lin"
+    ],
+    [
+     "fill",
+     "Email",
+     "rae@shop.test"
+    ],
+    [
+     "fill",
+     "Password",
+     "rae-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "expect",
+     "Cart (0)"
+    ],
+    [
+     "fill",
+     "Search products",
+     "lamp"
+    ],
+    [
+     "click",
+     "Add to cart"
+    ],
+    [
+     "expect",
+     "Cart (1)"
+    ],
+    [
+     "click",
+     "Cart (1)"
+    ],
+    [
+     "expect",
+     "Desk Lamp"
+    ],
+    [
+     "expect",
+     "35.00"
+    ],
+    [
+     "click",
+     "Log out"
+    ]
+   ]
+  },
+  {
+   "name": "checkout",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Email",
+     "rae@shop.test"
+    ],
+    [
+     "fill",
+     "Password",
+     "rae-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Cart (1)"
+    ],
+    [
+     "click",
+     "Checkout"
+    ],
+    [
+     "fill",
+     "Name",
+     "Rae Lin"
+    ],
+    [
+     "fill",
+     "Address",
+     "1 Harbor Rd"
+    ],
+    [
+     "fill",
+     "City",
+     "Ann Arbor"
+    ],
+    [
+     "fill",
+     "Postal code",
+     "48104"
+    ],
+    [
+     "click",
+     "Place order"
+    ],
+    [
+     "expect",
+     "Cart (0)"
+    ],
+    [
+     "click",
+     "Orders"
+    ],
+    [
+     "expect",
+     "Desk Lamp"
+    ],
+    [
+     "click",
+     "Log out"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Email",
+     "rae@shop.test"
+    ],
+    [
+     "fill",
+     "Password",
+     "rae-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Orders"
+    ],
+    [
+     "expect",
+     "Desk Lamp"
+    ],
+    [
+     "click",
+     "Products"
+    ],
+    [
+     "fill",
+     "Search products",
+     "lamp"
+    ],
+    [
+     "click",
+     "Desk Lamp"
+    ],
+    [
+     "expect",
+     "11 left"
+    ]
+   ]
+  }
+ ]
+}

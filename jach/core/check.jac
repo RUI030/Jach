@@ -119,7 +119,8 @@ def entry_of(project_dir: str) -> str {
     path = os.path.join(project_dir, "jac.toml");
     if os.path.isfile(path) {
         m = re.search(r'^\s*entry-point\s*=\s*"([^"]+)"', open(path).read(), re.M);
-        if m { return m.group(1); }
+        # jac 0.40 writes the module name (`entry-point = "main"`); older versions wrote the file name.
+        if m { return m.group(1) if m.group(1).endswith(".jac") else m.group(1).replace(".", "/") + ".jac"; }
     }
     return "main.jac";
 }
@@ -142,7 +143,7 @@ def outline(path: str) -> str {
     src = open(path).read();
     head = re.match(r'\s*"""(.*?)"""', src, re.S);
     lines: list[str] = [head.group(1).strip().split("\n")[0] if head else "(no description)"];
-    pat = r'^(?:"""((?:(?!""").)*)"""[ \t]*\n)?((?:async\s+)?(?:def|walker|node|edge|obj|enum|glob)(?::pub|:priv)?\s+\w+[^{;=\n]*)';
+    pat = r'^(?:"""((?:(?!""").)*)"""[ \t]*\n)?((?:async\s+)?(?:def|walker|node|edge|obj|enum|glob)(?::pub|:priv|:protect)?\s+\w+[^{;=\n]*)';
     for m in re.finditer(pat, src, re.S | re.M) {
         doc = m.group(1).strip().split("\n")[0] if m.group(1) else "(no description)";
         lines.append(f"    {m.group(2).strip()}  : {doc}");
@@ -218,7 +219,7 @@ def wiring(project_dir: str, entry_file: str = "") -> dict {
 """Every top-level name the project's Jac files declare, with the file that declares it (text scan)."""
 def declared_names(project_dir: str) -> dict {
     found: dict = {};
-    pat = r"^(?:async\s+)?(?:def|walker|node|edge|obj|enum|glob)(?::pub|:priv)?\s+(\w+)";
+    pat = r"^(?:async\s+)?(?:def|walker|node|edge|obj|enum|glob)(?::pub|:priv|:protect)?\s+(\w+)";
     for rel in project_files(project_dir) {
         if not rel.endswith(".jac") or rel.endswith(".impl.jac") or rel.endswith(".test.jac") { continue; }
         for m in re.finditer(pat, open(os.path.join(project_dir, rel)).read(), re.M) {
@@ -236,9 +237,9 @@ def missing_bodies(project_dir: str, names: list[str]) -> list[str] {
     for rel in project_files(project_dir) {
         if not rel.endswith(".jac") { continue; }
         src = open(os.path.join(project_dir, rel)).read();
-        bare += [m.group(1) for m in re.finditer(r"^(?:async\s+)?def(?::pub|:priv)?\s+(\w+)[^{;]*;", src, re.M)];
+        bare += [m.group(1) for m in re.finditer(r"^(?:async\s+)?def(?::pub|:priv|:protect)?\s+(\w+)[^{;]*;", src, re.M)];
         impls += [m.group(1) for m in re.finditer(r"^\s*impl\s+(\w+)", src, re.M)];
-        for w in re.finditer(r"^(?:async\s+)?walker(?::pub|:priv)?\s+(\w+)[^{]*\{(.*?)^\}", src, re.M | re.S) {
+        for w in re.finditer(r"^(?:async\s+)?walker(?::pub|:priv|:protect)?\s+(\w+)[^{]*\{(.*?)^\}", src, re.M | re.S) {
             if re.search(r"^\s*(?:async\s+)?can\s+\w+\s+with\s[^{;]*;", w.group(2), re.M) { bare.append(w.group(1)); }
         }
     }
@@ -270,7 +271,7 @@ def endpoint_names(project_dir: str) -> list[str] {
         if rel.endswith(".test.jac") { continue; }
         src = open(os.path.join(project_dir, rel)).read();
         if not server_side(src) { continue; }
-        names += [m.group(1) for m in re.finditer(r"^(?:async\s+)?(?:def|walker)(?::pub|:priv)?\s+(\w+)", src, re.M) if m.group(1) not in names];
+        names += [m.group(1) for m in re.finditer(r"^(?:async\s+)?(?:def|walker)(?::pub|:priv|:protect)?\s+(\w+)", src, re.M) if m.group(1) not in names];
     }
     return names;
 }
@@ -286,4 +287,14 @@ def module_file(project_dir: str, from_file: str, mod: str) -> str {
 """The testable functions (see endpoint_names) still declared without a body. The Tests phase writes tests for these."""
 def open_endpoints(project_dir: str) -> list[str] {
     return missing_bodies(project_dir, endpoint_names(project_dir));
+}
+
+"""Whether the installed compiler rejects a function declared without a body (jac 0.40: E2087)."""
+def probe_rejects_declaration -> bool {
+    d = tempfile.mkdtemp(prefix="jach-probe-");
+    try {
+        with open(os.path.join(d, "probe.jac"), "w") as f { f.write("def later(x: int) -> int;\n"); }
+        p = subprocess.run(["jac", "check", "probe.jac"], cwd=d, capture_output=True, text=True, timeout=120);
+        return "E2087" in p.stdout + p.stderr;
+    } finally { shutil.rmtree(d, ignore_errors=True); }
 }

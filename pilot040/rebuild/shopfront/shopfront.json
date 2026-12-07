@@ -1,0 +1,117 @@
+{
+  "admin": {
+    "name": "Shop Admin",
+    "email": "admin@shopfront.example",
+    "password": "Admin-pass-1"
+  },
+  "products": [
+    {
+      "id": 1,
+      "name": "Wireless Headphones",
+      "description": "Noise-cancelling over-ear headphones with a 30-hour battery.",
+      "price": 120.0,
+      "category": "Electronics",
+      "stock": 10,
+      "image_url": ""
+    },
+    {
+      "id": 2,
+      "name": "Smart Watch",
+      "description": "Fitness watch with heart-rate monitor and GPS.",
+      "price": 250.0,
+      "category": "Electronics",
+      "stock": 5,
+      "image_url": ""
+    },
+    {
+      "id": 3,
+      "name": "Bluetooth Speaker",
+      "description": "Portable waterproof speaker with a 12-hour battery.",
+      "price": 80.0,
+      "category": "Electronics",
+      "stock": 8,
+      "image_url": ""
+    },
+    {
+      "id": 4,
+      "name": "Laptop Stand",
+      "description": "Aluminium stand that raises a laptop to eye level.",
+      "price": 45.0,
+      "category": "Accessories",
+      "stock": 20,
+      "image_url": ""
+    },
+    {
+      "id": 5,
+      "name": "Wireless Mouse",
+      "description": "Quiet mouse with a USB receiver.",
+      "price": 25.0,
+      "category": "Accessories",
+      "stock": 3,
+      "image_url": ""
+    },
+    {
+      "id": 6,
+      "name": "USB-C Hub",
+      "description": "Seven ports: HDMI, USB-A and an SD card reader.",
+      "price": 35.0,
+      "category": "Accessories",
+      "stock": 0,
+      "image_url": ""
+    },
+    {
+      "id": 7,
+      "name": "Mechanical Keyboard",
+      "description": "Compact keyboard with tactile switches.",
+      "price": 95.0,
+      "category": "Accessories",
+      "stock": 6,
+      "image_url": ""
+    },
+    {
+      "id": 8,
+      "name": "Desk Lamp",
+      "description": "LED lamp with three brightness levels.",
+      "price": 30.0,
+      "category": "Home",
+      "stock": 12,
+      "image_url": ""
+    },
+    {
+      "id": 9,
+      "name": "Ceramic Mug",
+      "description": "Stoneware mug that holds 350 ml.",
+      "price": 12.5,
+      "category": "Home",
+      "stock": 2,
+      "image_url": ""
+    },
+    {
+      "id": 10,
+      "name": "Wall Clock",
+      "description": "Silent wall clock with a wooden frame.",
+      "price": 40.0,
+      "category": "Home",
+      "stock": 6,
+      "image_url": ""
+    },
+    {
+      "id": 11,
+      "name": "Pocket Guide to SQL",
+      "description": "Short book of SQL queries with examples.",
+      "price": 18.0,
+      "category": "Books",
+      "stock": 7,
+      "image_url": ""
+    },
+    {
+      "id": 12,
+      "name": "Field Notes on Design",
+      "description": "Essays on layout, colour and type.",
+      "price": 22.0,
+      "category": "Books",
+      "stock": 4,
+      "image_url": ""
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "users": [
+    {
+      "username": "maya",
+      "email": "maya@conduit.example",
+      "password": "conduit-pass-1",
+      "bio": "Frontend engineer. Writes about CSS and accessibility.",
+      "image": ""
+    },
+    {
+      "username": "leo",
+      "email": "leo@conduit.example",
+      "password": "conduit-pass-1",
+      "bio": "Backend engineer. Databases and APIs.",
+      "image": ""
+    },
+    {
+      "username": "ines",
+      "email": "ines@conduit.example",
+      "password": "conduit-pass-1",
+      "bio": "Product designer.",
+      "image": ""
+    }
+  ],
+  "follows": [
+    {
+      "follower": "maya",
+      "followed": "leo"
+    },
+    {
+      "follower": "ines",
+      "followed": "maya"
+    }
+  ],
+  "articles": [
+    {
+      "slug": "container-queries-in-practice",
+      "title": "Container queries in practice",
+      "description": "When media queries are not enough",
+      "body": "Media queries look at the window. Container queries look at the **parent box**.\n\n## When to use them\n\n- Cards that sit in a sidebar and in a main column\n- Widgets reused across pages",
+      "tagList": [
+        "css",
+        "frontend"
+      ],
+      "author": "maya",
+      "createdAt": "2026-01-01T10:00:00Z"
+    },
+    {
+      "slug": "indexing-a-50m-row-table",
+      "title": "Indexing a 50M row table",
+      "description": "What we learned the hard way",
+      "body": "Start with `EXPLAIN ANALYZE`.\n\n## Partial indexes\n\nThey are *underrated*:\n\n1. Smaller on disk\n2. Faster to update\n3. Easy to add",
+      "tagList": [
+        "databases",
+        "postgres"
+      ],
+      "author": "leo",
+      "createdAt": "2026-01-02T10:00:00Z"
+    },
+    {
+      "slug": "designing-empty-states",
+      "title": "Designing empty states",
+      "description": "The screen nobody designs",
+      "body": "An empty list is the **first** thing a new user sees.\n\nGive it one clear action.",
+      "tagList": [
+        "design",
+        "frontend"
+      ],
+      "author": "ines",
+      "createdAt": "2026-01-03T10:00:00Z"
+    },
+    {
+      "slug": "idempotent-apis",
+      "title": "Idempotent APIs",
+      "description": "Retries without fear",
+      "body": "Send an `Idempotency-Key` header and store the first response.\n\n> A retry must never charge twice.",
+      "tagList": [
+        "api",
+        "backend"
+      ],
+      "author": "leo",
+      "createdAt": "2026-01-04T10:00:00Z"
+    },
+    {
+      "slug": "focus-rings-that-do-not-look-bad",
+      "title": "Focus rings that do not look bad",
+      "description": "Accessible and pretty",
+      "body": "Use `:focus-visible` so mouse users do not see the ring.\n\n## Contrast\n\nKeep a 3:1 ratio against the background.",
+      "tagList": [
+        "css"
+      ],
+      "author": "maya",
+      "createdAt": "2026-01-05T10:00:00Z"
+    },
+    {
+      "slug": "color-contrast-for-dashboards",
+      "title": "Color contrast for dashboards",
+      "description": "Charts people can read",
+      "body": "Pick colours by **lightness** first, hue second.",
+      "tagList": [
+        "design"
+      ],
+      "author": "ines",
+      "createdAt": "2026-01-06T10:00:00Z"
+    },
+    {
+      "slug": "connection-pooling-explained",
+      "title": "Connection pooling explained",
+      "description": "Why your database runs out of connections",
+      "body": "Each connection costs memory on the server.\n\n- Pool in the app\n- Or pool in front of the database",
+      "tagList": [
+        "databases",
+        "backend"
+      ],
+      "author": "leo",
+      "createdAt": "2026-01-07T10:00:00Z"
+    },
+    {
+      "slug": "grid-versus-flexbox",
+      "title": "Grid versus flexbox",
+      "description": "Pick the right layout tool",
+      "body": "Flexbox is for **one** direction. Grid is for **two**.",
+      "tagList": [
+        "css",
+        "frontend"
+      ],
+      "author": "maya",
+      "createdAt": "2026-01-08T10:00:00Z"
+    },
+    {
+      "slug": "writing-error-messages",
+      "title": "Writing error messages",
+      "description": "Say what happened and what to do",
+      "body": "A good error message has two parts:\n\n1. What went wrong\n2. What the user can do next",
+      "tagList": [
+        "design"
+      ],
+      "author": "ines",
+      "createdAt": "2026-01-09T10:00:00Z"
+    },
+    {
+      "slug": "rate-limiting-with-tokens",
+      "title": "Rate limiting with tokens",
+      "description": "The token bucket in one page",
+      "body": "A bucket holds tokens. Each request takes one. Tokens refill at a fixed rate.",
+      "tagList": [
+        "api",
+        "backend"
+      ],
+      "author": "leo",
+      "createdAt": "2026-01-10T10:00:00Z"
+    },
+    {
+      "slug": "testing-with-real-browsers",
+      "title": "Testing with real browsers",
+      "description": "End-to-end tests that do not flake",
+      "body": "Wait for **what the user sees**, not for timers.",
+      "tagList": [
+        "frontend",
+        "testing"
+      ],
+      "author": "maya",
+      "createdAt": "2026-01-11T10:00:00Z"
+    },
+    {
+      "slug": "vacuum-and-bloat",
+      "title": "Vacuum and bloat",
+      "description": "Keeping tables lean",
+      "body": "Dead rows stay on disk until `VACUUM` removes them.\n\n## Autovacuum\n\nTune it per table, not globally.",
+      "tagList": [
+        "databases",
+        "postgres"
+      ],
+      "author": "leo",
+      "createdAt": "2026-01-12T10:00:00Z"
+    }
+  ],
+  "favorites": [
+    {
+      "user": "maya",
+      "article": "indexing-a-50m-row-table"
+    },
+    {
+      "user": "maya",
+      "article": "designing-empty-states"
+    },
+    {
+      "user": "ines",
+      "article": "indexing-a-50m-row-table"
+    },
+    {
+      "user": "ines",
+      "article": "container-queries-in-practice"
+    },
+    {
+      "user": "leo",
+      "article": "grid-versus-flexbox"
+    }
+  ],
+  "comments": [
+    {
+      "article": "indexing-a-50m-row-table",
+      "author": "maya",
+      "body": "Partial indexes saved us too.",
+      "createdAt": "2026-01-03T09:00:00Z"
+    },
+    {
+      "article": "indexing-a-50m-row-table",
+      "author": "leo",
+      "body": "Glad it helped.",
+      "createdAt": "2026-01-03T12:00:00Z"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import shutil;
 import subprocess;
 import hashlib;
 import from urllib.request { urlopen }
+import from testlock { test_lock }
 
 """Run a command in `cwd`. A `jac browse` call gets its own browser session per app copy, so runs in parallel do not share a browser."""
 def sh(args: list[str], cwd: str, timeout: int = 60) -> str {
@@ -121,8 +122,12 @@ def server_errors(project_dir: str) -> str {
 
 """Start the app once, run every action, stop the app."""
 def run_actions(project_dir: str, port: int, actions: list[dict], start: list[str] = []) -> list[dict] {
+    with test_lock() { return run_actions_unlocked(project_dir, port, actions, start); }
+}
+
+def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start: list[str] = []) -> list[dict] {
     # A non-Jac app names its own start command; it serves on $PORT and is ready when / returns 200.
-    cmd = start if start else ["jac", "start", "main.jac", "--port", str(port)];
+    cmd = start if start else ["jac", "run", "--no-dev", "-p", str(port)];
     ready_path = "/" if start else "/static/client.js";
     base = f"http://127.0.0.1:{port}";
     # Jac keys an app's stored data by its directory, in a machine-wide store. A fresh copy means empty data.

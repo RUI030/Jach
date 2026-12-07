@@ -69,7 +69,7 @@ with entry {
                 "new_actions": [a["name"] for a in spec["actions"]], "retire": retire, "base_run": os.path.basename(base_dir.rstrip("/")),
                 "base_tasks": [{**r, "done": True, "actions": [n for n in r["actions"] if n not in retire], "tests": [n for n in r.get("tests", []) if n not in retire]} for r in base_rows]};
     } else {
-        run_id = time.strftime("%Y%m%d-%H%M%S");
+        run_id = time.strftime("%Y%m%d-%H%M%S") + (("-" + os.environ["JACH_RUN_TAG"]) if os.environ.get("JACH_RUN_TAG", "") else "");
         made_in = "";
         if gproj {
             # In a git project the build starts on a branch from main, in its own worktree.
@@ -95,6 +95,8 @@ with entry {
         # The scaffold's own Jac files, so the description rule and hard warnings skip them (check.own_files).
         with open(os.path.join(project_dir, ".jach-scaffold"), "w") as f { f.write("\n".join([p for p in project_files(project_dir) if p not in ours])); }
         for name in ours { shutil.copy(os.path.join(repo, "jach", "template", name), os.path.join(project_dir, name)); }
+        # `seed_files`: data files the requirement names (e.g. shopfront.json), copied into the project root; paths are relative to the spec file.
+        for rel in spec.get("seed_files", []) { shutil.copy(os.path.join(os.path.dirname(os.path.abspath(spec_path)), rel), os.path.join(project_dir, os.path.basename(rel))); }
         if gproj { commit(project_dir, "Scaffold: jac create and the jach template", run_id, os.environ.get("JACH_MODEL_SERVER", "")); }
     }
     if not resume { with open(os.path.join(run_dir, "spec.json"), "w") as f { f.write(json.dumps(spec, indent=1)); } }

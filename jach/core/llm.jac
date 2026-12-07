@@ -75,8 +75,11 @@ def run_codex_cli(model: str, system: str, prompt: str, timeout: int) -> dict {
     out_file = os.path.join(work, "last.txt");
     cmd = ["codex", "exec", "-s", "read-only", "-C", work, "--skip-git-repo-check", "--ephemeral", "-o", out_file];
     if model { cmd += ["-m", model]; }
+    # JACH_CODEX_EFFORT=low|medium|high: Codex reasoning effort for this run (its config default otherwise).
+    if os.environ.get("JACH_CODEX_EFFORT", "") { cmd += ["-c", "model_reasoning_effort=" + os.environ["JACH_CODEX_EFFORT"]]; }
     note = "Do not run any command or read any file: everything you need is below. Reply with the text of your answer only.\n\n";
-    p = subprocess.run(cmd + [system + "\n\n" + note + prompt], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL);
+    # The prompt goes on stdin (`-`): one argv string is capped at 128 KiB on Linux, and a preloaded reference passes that.
+    p = subprocess.run(cmd + ["-"], input=system + "\n\n" + note + prompt, capture_output=True, text=True, timeout=timeout);
     text = open(out_file).read() if os.path.isfile(out_file) else "";
     shutil.rmtree(work, ignore_errors=True);
     if not text { raise RuntimeError("codex exec gave no answer: " + (p.stdout + p.stderr)[-500:]); }
