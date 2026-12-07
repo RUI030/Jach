@@ -338,9 +338,10 @@ def conventions(project_dir: str, files: list[str]) -> dict {
                 return {"clean": False, "code": "CONVENTION", "message": f"the scaffold's demo endpoint `ping` is still in {rel}",
                         "text": f"check failed: CONVENTION {rel}:{line} `ping` is the scaffold's demo endpoint. Remove it, its import in the entry file and the demo page that calls it.", "fix": ""};
             }
-            if tag == "protect" and re.search(who, params) {
+            # A profile endpoint is the one place a name may come in: it stores the display name on the caller's own root.
+            if tag == "protect" and re.search(who, params) and "profile" not in name.lower() {
                 return {"clean": False, "code": "CONVENTION", "message": f"`{name}` takes the caller's identity from the client",
-                        "text": f"check failed: CONVENTION {rel}:{line} `{name}` is login-only but takes the user's name as a parameter, so a client can act as anyone. The server already runs it as the logged-in user: read who they are from their own root, not from an argument (see `jac guide jac-sv-auth`).", "fix": ""};
+                        "text": f"check failed: CONVENTION {rel}:{line} `{name}` is login-only but takes the user's name as a parameter, so a client can act as anyone. The server already runs it as the logged-in user on their own root; identity is which root the endpoint sees (`jac guide jac-sv-auth`). Keep the user's name in a profile node on their own root, saved once by an endpoint such as `def:protect save_profile(username: str)` right after sign-up, and read it from there (`jac guide jac-sv-multi-user`, per-user metadata).", "fix": ""};
             }
             bad = [n for n in nodes if re.search(r"\b" + n + r"\b", ret)];
             via = [h for h in holders if re.search(r"\b" + h + r"\b", ret)];
