@@ -22,7 +22,7 @@ def changed_files(before: dict, after: dict) -> list[str] {
 """One browser action as one line: its name and its steps."""
 def action_line(a: dict) -> str {
     # Written the way the browse tool takes steps, so a step can be copied into it as it is.
-    return f"  {a['name']}: " + "; ".join([(f"fill {s[1]} | {s[2]}" if s[0] == "fill" and len(s) > 2 else " ".join(s)) for s in a["steps"]]);
+    return f"  {a['name']}: " + "; ".join([(f"{s[0]} {s[1]} | {s[2]}" if s[0] in ("fill", "drag", "draw") and len(s) > 2 else " ".join(s)) for s in a["steps"]]);
 }
 
 """The checks submit runs, in order, as the card's `Done when` list (the same order as tools.run_tool and Session.act).

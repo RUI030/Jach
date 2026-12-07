@@ -6,12 +6,16 @@ import signal;
 import shutil;
 import subprocess;
 import hashlib;
+import json;
 import from urllib.request { urlopen }
 import from testlock { test_lock }
 
 """Run a command in `cwd`. A `jac browse` call gets its own browser session per app copy, so runs in parallel do not share a browser."""
+glob BROWSER: dict = {"who": ""};
+
 def sh(args: list[str], cwd: str, timeout: int = 60) -> str {
-    if args[:2] == ["jac", "browse"] { args = args[:2] + ["-s", "s" + hashlib.md5(cwd.encode()).hexdigest()[:10]] + args[2:]; }
+    # `as NAME` steps switch to another browser (its own cookies and storage), for two users or two tabs at once.
+    if args[:2] == ["jac", "browse"] { args = args[:2] + ["-s", "s" + hashlib.md5(cwd.encode()).hexdigest()[:10] + BROWSER["who"]] + args[2:]; }
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout);
     return p.stdout + p.stderr;
 }
@@ -58,9 +62,79 @@ def wait_text(cwd: str, want: str, limit: float = 10.0) -> bool {
     return False;
 }
 
+"""JS that finds the element a user would call `label`: aria-label, title, placeholder, data-testid, alt,
+then the smallest visible element whose own text is exactly the label."""
+glob FIND_JS: str = """
+const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const find = (label) => {
+  if (!label) return null;
+  if (label === "canvas") return [...document.querySelectorAll('canvas')].find(vis) || null;
+  const attrs = ['aria-label', 'title', 'placeholder', 'data-testid', 'alt'];
+  for (const a of attrs) { const e = [...document.querySelectorAll(`[${a}]`)].find(x => x.getAttribute(a) === label && vis(x)); if (e) return e; }
+  let best = null;
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e) || e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
+    if ((e.innerText || '').trim() === label && (!best || best.contains(e))) best = e;
+  }
+  return best;
+};
+const center = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const fire = (el, type, x, y, extra) => {
+  const o = {bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse', ...(extra || {})};
+  el.dispatchEvent(type.startsWith('pointer') ? new PointerEvent(type, o) : new MouseEvent(type, o));
+};
+""";
+
+"""Drag `src` onto `dst`, both found by label. Sends pointer and mouse moves in steps (dnd-kit, react-dnd, hand-written
+handlers) and the HTML5 drag events (draggable=true lists)."""
+def drag_js(src: str, dst: str) -> str {
+    return "(async () => {" + FIND_JS + f"""
+const s = find({json.dumps(src)}), d = find({json.dumps(dst)});
+if (!s) return 'no source'; if (!d) return 'no target';
+const [x0, y0] = center(s), [x1, y1] = center(d);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+fire(s, 'pointerdown', x0, y0, {{buttons: 1}}); fire(s, 'mousedown', x0, y0, {{buttons: 1}});
+for (let i = 1; i <= 12; i++) {{
+  const x = x0 + (x1 - x0) * i / 12, y = y0 + (y1 - y0) * i / 12;
+  const t = document.elementFromPoint(x, y) || d;
+  fire(t, 'pointermove', x, y, {{buttons: 1}}); fire(t, 'mousemove', x, y, {{buttons: 1}});
+  await sleep(25);
+}}
+const t = document.elementFromPoint(x1, y1) || d;
+fire(t, 'pointerup', x1, y1); fire(t, 'mouseup', x1, y1);
+if (s.draggable || s.closest('[draggable=true]')) {{
+  const src = s.closest('[draggable=true]') || s, dt = new DataTransfer();
+  const dragEv = (el, type) => el.dispatchEvent(new DragEvent(type, {{bubbles: true, cancelable: true, clientX: type === 'dragstart' ? x0 : x1, clientY: type === 'dragstart' ? y0 : y1, dataTransfer: dt}}));
+  dragEv(src, 'dragstart'); await sleep(20); dragEv(t, 'dragenter'); dragEv(t, 'dragover'); await sleep(20); dragEv(t, 'drop'); dragEv(src, 'dragend');
+}}
+return 'ok';
+}})()""";
+}
+
+"""Draw one stroke on the element called `label` (\"canvas\" = the first visible canvas) through points given as
+fractions of its box, \"x,y x,y ...\" with 0..1 values."""
+def draw_js(label: str, points: str) -> str {
+    return "(async () => {" + FIND_JS + f"""
+const el = find({json.dumps(label)}); if (!el) return 'no element';
+const r = el.getBoundingClientRect();
+const pts = {json.dumps(points)}.trim().split(/\s+/).map(p => p.split(',').map(Number)).map(([fx, fy]) => [r.left + fx * r.width, r.top + fy * r.height]);
+if (pts.length < 1) return 'no points';
+const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+const at = (x, y) => document.elementFromPoint(x, y) || el;
+fire(at(...pts[0]), 'pointerdown', ...pts[0], {{buttons: 1}}); fire(at(...pts[0]), 'mousedown', ...pts[0], {{buttons: 1}});
+for (const [x, y] of pts.slice(1)) {{
+  fire(at(x, y), 'pointermove', x, y, {{buttons: 1}}); fire(at(x, y), 'mousemove', x, y, {{buttons: 1}}); await sleep(30);
+}}
+const [xe, ye] = pts[pts.length - 1];
+fire(at(xe, ye), 'pointerup', xe, ye); fire(at(xe, ye), 'mouseup', xe, ye); fire(at(xe, ye), 'click', xe, ye);
+return 'ok';
+}})()""";
+}
+
 """Run the steps of one action against a running app."""
 def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
     done: list[str] = [];
+    BROWSER["who"] = "";
     status = "ok";
     message = "";
     for step in steps {
@@ -82,6 +156,17 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "expect_not" {
             time.sleep(1.0);
             if arg in page_text(project_dir) { status = "failed"; message = f'expect_not "{arg}": text is on the page'; break; }
+        } elif verb == "as" {
+            # Switch browsers: `as B` opens or returns to a second user's browser, `as A` (or `as`) back to the first.
+            BROWSER["who"] = "" if arg in ("", "A") else "-" + re.sub(r"[^A-Za-z0-9]", "", arg);
+        } elif verb == "drag" {
+            out = sh(["jac", "browse", "eval", drag_js(arg, step[2])], project_dir);
+            if "ok" not in out { status = "failed"; message = f'drag "{arg}" to "{step[2]}": {out.strip()[:120]}'; break; }
+            time.sleep(0.8);
+        } elif verb == "draw" {
+            out = sh(["jac", "browse", "eval", draw_js(arg, step[2])], project_dir);
+            if "ok" not in out { status = "failed"; message = f'draw on "{arg}": {out.strip()[:120]}'; break; }
+            time.sleep(0.5);
         } elif verb == "expect_url" {
             # The page's path starts with `arg`: the app moved to another page, not only redrew this one.
             end = time.time() + 10.0;
@@ -103,6 +188,7 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         done.append(" ".join(step) + " -> ok");
     }
     console = sh(["jac", "browse", "console"], project_dir);
+    BROWSER["who"] = "";
     errs = [ln for ln in console.split("\n") if "[error]" in ln and "favicon.ico" not in ln];
     if status == "failed" and errs { message += "; " + errs[0][:200]; }
     if status == "failed" {
@@ -172,6 +258,14 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
                 results.append(r);
             }
             sh(["jac", "browse", "close"], project_dir);
+            others: list[str] = [];
+            for a in group {
+                for st in a["steps"] {
+                    if str(st[0]) == "as" and len(list(st)) > 1 and str(st[1]) not in ("", "A") { others.append("-" + re.sub(r"[^A-Za-z0-9]", "", str(st[1]))); }
+                }
+            }
+            for who in set(others) { BROWSER["who"] = who; sh(["jac", "browse", "close"], project_dir); }
+            BROWSER["who"] = "";
         } finally {
             os.killpg(server.pid, signal.SIGTERM);
             logf.close();

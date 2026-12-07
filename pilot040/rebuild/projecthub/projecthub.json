@@ -1,0 +1,305 @@
+{
+  "users": [
+    {
+      "username": "ava",
+      "name": "Ava Moreno",
+      "email": "ava@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": true
+    },
+    {
+      "username": "ben",
+      "name": "Ben Okafor",
+      "email": "ben@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": false
+    },
+    {
+      "username": "cara",
+      "name": "Cara Lindqvist",
+      "email": "cara@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": false
+    },
+    {
+      "username": "dan",
+      "name": "Dan Whitaker",
+      "email": "dan@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": false
+    },
+    {
+      "username": "eve",
+      "name": "Eve Tanaka",
+      "email": "eve@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": false
+    },
+    {
+      "username": "finn",
+      "name": "Finn Gallagher",
+      "email": "finn@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": false
+    },
+    {
+      "username": "gia",
+      "name": "Gia Russo",
+      "email": "gia@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": false
+    },
+    {
+      "username": "hugo",
+      "name": "Hugo Bauer",
+      "email": "hugo@projecthub.example",
+      "password": "hub-pass-1",
+      "is_admin": false
+    }
+  ],
+  "projects": [
+    {
+      "id": "web",
+      "name": "Website Redesign",
+      "description": "New layout and copy for the public site.",
+      "lead": "ben",
+      "members": [
+        "cara",
+        "dan",
+        "eve"
+      ]
+    },
+    {
+      "id": "mobile",
+      "name": "Mobile App",
+      "description": "First release of the iOS and Android app.",
+      "lead": "cara",
+      "members": [
+        "dan",
+        "finn"
+      ]
+    },
+    {
+      "id": "dwh",
+      "name": "Data Warehouse",
+      "description": "Move reporting data into one warehouse.",
+      "lead": "ava",
+      "members": [
+        "eve",
+        "gia"
+      ]
+    },
+    {
+      "id": "hiring",
+      "name": "Hiring Portal",
+      "description": "Internal tool for job posts and interviews.",
+      "lead": "finn",
+      "members": [
+        "ben",
+        "gia"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "project": "web",
+      "title": "Wireframes for home page",
+      "description": "",
+      "status": "done",
+      "priority": "high",
+      "assignee": "cara",
+      "due_date": "2025-03-10"
+    },
+    {
+      "id": 2,
+      "project": "web",
+      "title": "Pick design system colours",
+      "description": "",
+      "status": "done",
+      "priority": "medium",
+      "assignee": "cara",
+      "due_date": "2025-04-01"
+    },
+    {
+      "id": 3,
+      "project": "web",
+      "title": "Build header component",
+      "description": "",
+      "status": "in_progress",
+      "priority": "high",
+      "assignee": "dan",
+      "due_date": "2025-05-15"
+    },
+    {
+      "id": 4,
+      "project": "web",
+      "title": "Write copy for About page",
+      "description": "",
+      "status": "todo",
+      "priority": "low",
+      "assignee": "eve",
+      "due_date": "2030-02-01"
+    },
+    {
+      "id": 5,
+      "project": "web",
+      "title": "Set up page analytics",
+      "description": "",
+      "status": "todo",
+      "priority": "medium",
+      "assignee": null,
+      "due_date": "2030-03-01"
+    },
+    {
+      "id": 6,
+      "project": "web",
+      "title": "Accessibility audit",
+      "description": "",
+      "status": "todo",
+      "priority": "high",
+      "assignee": "dan",
+      "due_date": "2025-06-30"
+    },
+    {
+      "id": 7,
+      "project": "mobile",
+      "title": "Login screen",
+      "description": "",
+      "status": "done",
+      "priority": "high",
+      "assignee": "dan",
+      "due_date": "2025-02-20"
+    },
+    {
+      "id": 8,
+      "project": "mobile",
+      "title": "Push notifications",
+      "description": "",
+      "status": "in_progress",
+      "priority": "medium",
+      "assignee": "finn",
+      "due_date": "2030-01-15"
+    },
+    {
+      "id": 9,
+      "project": "mobile",
+      "title": "Offline mode",
+      "description": "",
+      "status": "todo",
+      "priority": "high",
+      "assignee": "finn",
+      "due_date": "2025-09-01"
+    },
+    {
+      "id": 10,
+      "project": "mobile",
+      "title": "App store listing",
+      "description": "",
+      "status": "todo",
+      "priority": "low",
+      "assignee": "cara",
+      "due_date": "2030-05-10"
+    },
+    {
+      "id": 11,
+      "project": "mobile",
+      "title": "Crash reporting",
+      "description": "",
+      "status": "done",
+      "priority": "medium",
+      "assignee": "dan",
+      "due_date": "2025-01-31"
+    },
+    {
+      "id": 12,
+      "project": "dwh",
+      "title": "Choose warehouse schema",
+      "description": "",
+      "status": "done",
+      "priority": "high",
+      "assignee": "ava",
+      "due_date": "2025-01-15"
+    },
+    {
+      "id": 13,
+      "project": "dwh",
+      "title": "Load sales tables",
+      "description": "",
+      "status": "in_progress",
+      "priority": "high",
+      "assignee": "eve",
+      "due_date": "2030-04-20"
+    },
+    {
+      "id": 14,
+      "project": "dwh",
+      "title": "Nightly import job",
+      "description": "",
+      "status": "in_progress",
+      "priority": "medium",
+      "assignee": "gia",
+      "due_date": "2025-08-01"
+    },
+    {
+      "id": 15,
+      "project": "dwh",
+      "title": "Data quality checks",
+      "description": "",
+      "status": "todo",
+      "priority": "medium",
+      "assignee": "gia",
+      "due_date": "2030-06-01"
+    },
+    {
+      "id": 16,
+      "project": "dwh",
+      "title": "Finance dashboard",
+      "description": "",
+      "status": "todo",
+      "priority": "low",
+      "assignee": null,
+      "due_date": null
+    },
+    {
+      "id": 17,
+      "project": "hiring",
+      "title": "Job posting form",
+      "description": "",
+      "status": "done",
+      "priority": "medium",
+      "assignee": "ben",
+      "due_date": "2025-03-03"
+    },
+    {
+      "id": 18,
+      "project": "hiring",
+      "title": "Candidate list page",
+      "description": "",
+      "status": "in_progress",
+      "priority": "high",
+      "assignee": "gia",
+      "due_date": "2030-02-14"
+    },
+    {
+      "id": 19,
+      "project": "hiring",
+      "title": "Interview scheduler",
+      "description": "",
+      "status": "todo",
+      "priority": "high",
+      "assignee": "ben",
+      "due_date": "2025-07-07"
+    },
+    {
+      "id": 20,
+      "project": "hiring",
+      "title": "Email templates",
+      "description": "",
+      "status": "todo",
+      "priority": "low",
+      "assignee": "finn",
+      "due_date": "2030-07-01"
+    }
+  ]
+}
