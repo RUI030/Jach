@@ -35,10 +35,10 @@ glob PATH_DESC = "File path relative to the project root, as `list` shows it";
 glob SEARCH_HITS = 30;
 
 glob SCHEMAS: list[dict] = [
-    tool("list", "Given nothing, return every file in the project; given a folder, only the files under it. Each Jac file comes with one line per top-level declaration and the description written above it.",
+    tool("list", "Given nothing, return every file in the project; given a folder, only the files under it. Each Jac file comes with its length and one line per top-level declaration: the line it starts on and the description written above it.",
         {"path": param("Optional: a folder; empty lists the whole project")}),
-    tool("read", "Given a file path, return the file's current text exactly as stored.",
-        {"path": param(PATH_DESC)}),
+    tool("read", "Given a file path, return the file's current text exactly as stored. Given also `start` and `end` line numbers, return only those lines: for a long file, read the declarations you need (`list` shows the line each one starts on) instead of the whole file.",
+        {"path": param(PATH_DESC), "start": param("Optional: the first line to return (1 is the first line)"), "end": param("Optional: the last line to return")}),
     tool("write", "Given a file path and the complete new text, replace the whole file with that text, or create the file. Then run jac check on it and return `check: clean` or the first error. An existing file must be read first, so nothing in it is lost.",
         {"path": param(PATH_DESC), "content": param("The complete new text of the file")}),
     tool("edit", "Given a file path, a piece of its current text `old`, and `new`, replace `old` with `new`. `old` is found by exact text match and must occur exactly once. Then run jac check and return `check: clean` or the first error. If `old` is not found, return the closest lines in the file.",
@@ -229,7 +229,18 @@ def run_tool(project_dir: str, name: str, args: dict, port: int = 8795) -> dict 
             names = sorted([f for f in os.listdir(project_dir) if f.endswith(".jac") or f.endswith(".toml")]);
             return result("failed", path, f"failed: no file `{path}`. Files: {', '.join(names)}", "not-found");
         }
-        return result("ok", path, open(full).read());
+        text: str = open(full).read();
+        # A line range (decided 2026-12-07): whole reads of a 700-line server.jac, twice a session, used up Sol's step budget.
+        (a, b) = (str(args.get("start", "")).strip(), str(args.get("end", "")).strip());
+        if a or b {
+            rows: list[str] = str(text).split("\n");
+            if (a and not a.isdigit()) or (b and not b.isdigit()) { return result("failed", path, "failed: `start` and `end` are line numbers.", "bad-range"); }
+            lo = max(1, int(a) if a else 1);
+            hi = min(len(rows), int(b) if b else len(rows));
+            if lo > hi { return result("failed", path, f"failed: {path} has {len(rows)} lines; give `start` <= `end` within them.", "bad-range"); }
+            return result("ok", path, f"lines {lo}-{hi} of {len(rows)} in {path}, exactly as stored:\n" + "\n".join(rows[lo - 1:hi]));
+        }
+        return result("ok", path, text);
     }
     if name == "write" {
         content = str(args.get("content", ""));

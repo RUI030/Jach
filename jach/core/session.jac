@@ -206,7 +206,9 @@ walker Session {
                         "text": f"failed: still declared without a body: {', '.join(bare)}. Write each body in place of the `;`" + (" and drop its `# jac:ignore[E2087]`." if declare_note() else ".")};
             }
         }
-        if call["tool"] in ["read", "write"] and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
+        # Only a whole-file read lets the model rewrite the file with `write`; a line range shows part of it.
+        whole = call["tool"] == "write" or not (str(call["args"].get("start", "")).strip() or str(call["args"].get("end", "")).strip());
+        if call["tool"] in ["read", "write"] and whole and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
         if call["tool"] == "submit" and res["status"] == "ok" and self.tests and self.phase in ["task", "review"] {
             st = run_suite(self.project_dir);
             bad = [n for n in self.tests if st["rows"].get(n) != "passed"];

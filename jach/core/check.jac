@@ -242,11 +242,12 @@ def project_files(project_dir: str) -> list[str] {
 def outline(path: str) -> str {
     src = open(path).read();
     head = re.match(r'\s*"""(.*?)"""', src, re.S);
-    lines: list[str] = [head.group(1).strip().split("\n")[0] if head else "(no description)"];
+    lines: list[str] = [(head.group(1).strip().split("\n")[0] if head else "(no description)") + f"  ({src.count(chr(10)) + 1} lines)"];
     pat = r'^(?:"""((?:(?!""").)*)"""[ \t]*\n)?((?:async\s+)?(?:def|walker|node|edge|obj|enum|glob)(?::pub|:priv|:protect)?\s+\w+[^{;=\n]*)';
     for m in re.finditer(pat, src, re.S | re.M) {
         doc = m.group(1).strip().split("\n")[0] if m.group(1) else "(no description)";
-        lines.append(f"    {m.group(2).strip()}  : {doc}");
+        pos: int = m.start(2);
+        lines.append(f"    line {src.count(chr(10), 0, pos) + 1}: {m.group(2).strip()}  : {doc}");
     }
     return "\n".join(lines);
 }
