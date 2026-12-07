@@ -32,9 +32,11 @@ for SPEC in "$@"; do
   ID=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['id'])" "$SPEC")
   LEVEL=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['level'])" "$SPEC")
   MODEL=$(model_for "$LANE" "$LEVEL")
+  # Rebuilds (level 7) are whole apps with 8-12 tasks: more replies per session and more failures before a stall.
+  if [ "$LEVEL" -ge 7 ]; then LIMITS="JACH_MAX_TURNS=80 JACH_MAX_FAILURES=8"; else LIMITS="JACH_MAX_TURNS=40"; fi
   echo "[$(date +%T)] $LANE start $ID level=$LEVEL model=$MODEL" | tee -a "$HERE/logs/progress.log"
   t0=$(date +%s)
-  ( cd "$REPO" && env PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
+  ( cd "$REPO" && env $LIMITS PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
       JACH_MODEL_SERVER="$MODEL" JACH_CODEX_EFFORT=low JACH_PORT="$PORT" JACH_PLAN=1 JACH_TUNED=1 \
       JACH_REFERENCE="$HERE/reference_block.md" JACH_TEST_LOCK="$TEST_LOCK" JACH_RUN_TAG="$LANE" \
       JACH_SHOTS="$HERE/shots/$LANE/$ID" JACH_TEACHER="$(teacher_for "$LANE")" \
@@ -47,7 +49,7 @@ for SPEC in "$@"; do
   if [ "$LANE" = luna ] && ! echo "$R" | grep -q "harness=passed browser=passed"; then
     echo "[$(date +%T)] luna stalled on $ID (Luna went in circles even with Sol stepping in); rerunning with Sol" | tee -a "$HERE/logs/progress.log"
     t0=$(date +%s)
-    ( cd "$REPO" && env PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
+    ( cd "$REPO" && env $LIMITS PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
         JACH_MODEL_SERVER=codex-cli:gpt-6-sol JACH_CODEX_EFFORT=low JACH_PORT="$PORT" JACH_PLAN=1 JACH_TUNED=1 \
         JACH_REFERENCE="$HERE/reference_block.md" JACH_TEST_LOCK="$TEST_LOCK" JACH_RUN_TAG="luna-solretry" \
         JACH_SHOTS="$HERE/shots/luna-solretry/$ID" timeout 7200 "$JAC036" run jach/core/cli.jac "$SPEC" ) > "$HERE/logs/luna-solretry-$ID.log" 2>&1

@@ -110,14 +110,20 @@ def to_qwen(text: str) -> str {
 
 def complete(server: str, prompt: str, max_tokens: int, temperature: float = 0.2, dry: bool = False) -> dict {
     if spec_kind(server) != "llama" {
+        empty = 0;
         for wait_s in [10, 30, 90, 0] {
+            # JACH_TEACHER set: after two empty replies in a row (gpt-6-luna under `codex exec` sometimes ends a long turn
+            # with no message), this one reply comes from the teacher's model instead, and the log says so.
+            use = os.environ.get("JACH_TEACHER", "") if empty >= 2 and os.environ.get("JACH_TEACHER", "") else server;
+            if use != server { print(f"    model {server}: empty twice; this reply comes from {use}"); }
             try {
-                r = chat(server, CONTINUE, [{"role": "user", "content": prompt}], max_tokens, temperature);
+                r = chat(use, CONTINUE, [{"role": "user", "content": prompt}], max_tokens, temperature);
                 return {"text": to_qwen(str(r["text"]).split("<|im_end|>")[0]), "out_tokens": r["out"], "prompt_tokens": r["in"], "truncated": r["truncated"]};
             } except Exception as e {
                 if not wait_s { raise e; }
+                empty = empty + 1 if "gave no answer" in str(e) else 0;
                 print(f"    model {server}: {e}; retrying in {wait_s} s");
-                time.sleep(wait_s);
+                time.sleep(2 if "gave no answer" in str(e) else wait_s);
             }
         }
     }

@@ -74,7 +74,7 @@ const find = (label) => {
   let best = null;
   for (const e of document.querySelectorAll('body *')) {
     if (!vis(e) || e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
-    if ((e.innerText || '').trim() === label && (!best || best.contains(e))) best = e;
+    if ((e.innerText ?? e.textContent ?? '').trim() === label && (!best || best.contains(e))) best = e;
   }
   return best;
 };
@@ -111,6 +111,18 @@ return 'ok';
 }})()""";
 }
 
+"""Click the element called `label` with pointer, mouse and click events, and focus it, for elements with no button role."""
+def click_js(label: str) -> str {
+    return "(() => {" + FIND_JS + f"""
+const el = find({json.dumps(label)}); if (!el) return 'none';
+el.scrollIntoView({{block: 'center', inline: 'center'}});
+const [x, y] = center(el);
+for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) fire(el, t, x, y, t.endsWith('down') ? {{buttons: 1}} : {{}});
+if (el.focus) el.focus();
+return 'ok';
+}})()""";
+}
+
 """Draw one stroke on the element called `label` (\"canvas\" = the first visible canvas) through points given as
 fractions of its box, \"x,y x,y ...\" with 0..1 values."""
 def draw_js(label: str, points: str) -> str {
@@ -122,8 +134,12 @@ if (pts.length < 1) return 'no points';
 const sleep = (ms) => new Promise(res => setTimeout(res, ms));
 const at = (x, y) => document.elementFromPoint(x, y) || el;
 fire(at(...pts[0]), 'pointerdown', ...pts[0], {{buttons: 1}}); fire(at(...pts[0]), 'mousedown', ...pts[0], {{buttons: 1}});
-for (const [x, y] of pts.slice(1)) {{
-  fire(at(x, y), 'pointermove', x, y, {{buttons: 1}}); fire(at(x, y), 'mousemove', x, y, {{buttons: 1}}); await sleep(30);
+for (let k = 1; k < pts.length; k++) {{
+  const [xa, ya] = pts[k - 1], [xb, yb] = pts[k];
+  for (let i = 1; i <= 8; i++) {{
+    const x = xa + (xb - xa) * i / 8, y = ya + (yb - ya) * i / 8;
+    fire(at(x, y), 'pointermove', x, y, {{buttons: 1}}); fire(at(x, y), 'mousemove', x, y, {{buttons: 1}}); await sleep(15);
+  }}
 }}
 const [xe, ye] = pts[pts.length - 1];
 fire(at(xe, ye), 'pointerup', xe, ye); fire(at(xe, ye), 'mouseup', xe, ye); fire(at(xe, ye), 'click', xe, ye);
@@ -146,6 +162,14 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "click" or verb == "fill" {
             snap = wait_snapshot(project_dir, f'"{arg}"');
             ref = find_ref(snap, arg);
+            if not ref and verb == "click" {
+                # Not a button, link or field (a graph node, a card, a cell): click the element a user would call that.
+                out = sh(["jac", "browse", "eval", click_js(arg)], project_dir);
+                if "ok" not in out { status = "failed"; message = f'click "{arg}": no such element on the page'; break; }
+                time.sleep(0.3);
+                done.append(" ".join(step) + " -> ok");
+                continue;
+            }
             if not ref { status = "failed"; message = f'{verb} "{arg}": no such element on the page'; break; }
             if verb == "click" { sh(["jac", "browse", "click", ref], project_dir); }
             else { sh(["jac", "browse", "fill", ref, step[2]], project_dir); }
@@ -159,6 +183,11 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "as" {
             # Switch browsers: `as B` opens or returns to a second user's browser, `as A` (or `as`) back to the first.
             BROWSER["who"] = "" if arg in ("", "A") else "-" + re.sub(r"[^A-Za-z0-9]", "", arg);
+        } elif verb == "type" {
+            # Type into whatever has focus (a cell editor opened by a key, a contenteditable), as real key presses.
+            tag = sh(["jac", "browse", "eval", "(() => { document.querySelectorAll('[data-jach-focus]').forEach(e => e.removeAttribute('data-jach-focus')); const a = document.activeElement; if (!a || a === document.body) return 'none'; a.setAttribute('data-jach-focus', '1'); return 'ok'; })()"], project_dir);
+            if "ok" not in tag { status = "failed"; message = f'type "{arg}": nothing on the page has focus; click or press a key that starts editing first'; break; }
+            sh(["jac", "browse", "type", "[data-jach-focus]", arg], project_dir);
         } elif verb == "drag" {
             out = sh(["jac", "browse", "eval", drag_js(arg, step[2])], project_dir);
             if "ok" not in out { status = "failed"; message = f'drag "{arg}" to "{step[2]}": {out.strip()[:120]}'; break; }
