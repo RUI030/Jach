@@ -496,7 +496,7 @@ def:pub get_file_view(run_id: str, path: str, version: int, stamp: int) -> FileV
     full = os.path.realpath(os.path.join(pd, path));
     if not full.startswith(pd + os.sep) { return None; }
     versions = file_versions(rd, path);
-    view = FileView(path=path, versions=[v[0] for v in versions[1:]], version=version);
+    view = FileView(path=path, abs=full, versions=[v[0] for v in versions[1:]], version=version);
     if version < 0 or version >= len(versions) - 1 {
         try { cur = open(full).read(); } except Exception { cur = ""; }
         view.version = -1;

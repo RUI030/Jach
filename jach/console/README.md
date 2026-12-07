@@ -31,15 +31,19 @@ Open http://localhost:8780/. Keep `--host 127.0.0.1`: the endpoints that start r
   - Proof: each unit test with its source and last result; each browser action with its spec steps marked by its last run (passed, the failing step and its message, not reached) and the page at the failure.
   - Files changed: each file the task wrote, from before its first change to after its last, with Open in Files.
   - Sessions: each session's task card and trajectory (replies, tool calls and results, stalls, teacher takeovers).
-  - Files: a file's current text, or any version recorded by `write`, `edit` or an admin, with the lines that step changed. Versions are rebuilt from `events.jsonl`, starting from `jach/template`.
+  - Files: a file tree (folders fold; each file shows the task that owns it; scaffold files are dimmed) with a search box on top that filters by name or path (Enter opens the first match). The file shows its current text, or any version recorded by `write`, `edit` or an admin, with the lines that step changed, and Open in VS Code. Versions are rebuilt from `events.jsonl`, starting from `jach/template`.
   - Tests & E2E: the unit tests and browser actions with their last results.
-- **The assistant** (Assistant at the top right, or `?assistant=1`): a chat on the right about the requirement or a change request, with the model chosen in Settings. It asks what the app should do, at most two questions at a time, and writes the answers into the spec, which the page shows beside the chat; the user can also edit the spec by hand and the assistant sees the edits. Chats are kept in `runs/.console/chats/`.
+- **The assistant** (Assistant in the left rail, on every page; it stays open while you move between pages): the user's agent on this console, with the model chosen in Settings.
+  - Sessions: each conversation is kept in `runs/.console/sessions/<id>.json`; Sessions lists them to reopen, rename or delete, and New starts another.
+  - Scope, switched at the top: This page (what is on screen: the requirement, a change request, a run, a task or a file), This project (its requirement, runs and change requests), Everything (all projects in one line each; it can create projects). Only the scope's summary is given up front; the assistant looks up the rest with tools. A project session stays on its project; a page session follows the page.
+  - Tools: find projects, project status, run and task detail, list and read files, read and write the user's specs, create change requests, create projects (Everything only). Adding a feature to a built project becomes a change request; to a project not built yet, a new requirement.
+  - Buttons under its replies open a console page (project, tab, run, task, file, change request) or a file in VS Code (`vscode://file/<path>`). A run button only opens the run panel filled in; the run starts when the user presses Start.
 - **The run panel** (New run, Resume, Run this change): a drawer that says what the run will do, the model that writes the code, tries per task, plan first, and under advanced the helper model (`JACH_TEACHER`) and `JACH_TUNED`. It will not start while the spec has problems, and asks before a second run on a llama-server that is already serving one.
 - **Launches**: the runs the console started, whether each is still going, and the end of its output.
 - **Models**: the llama-servers runs talk to, and the GPU's memory. Pick a `.gguf` file (or type a path), a port, the context and the GPU layers, and Start server runs `llama-server --jinja` on 127.0.0.1; the row turns from loading to ready when it answers. Use for new runs makes it the run panel's model; Stop ends it. A llama-server started elsewhere on a usual port (8791-8799, 8080) is listed too, but only the console's own can be stopped here. A file that does not fit in the free GPU memory (weights plus about 15% for a 64k context) starts only after Start anyway.
 - **Settings**: the assistant's model, the default model for new runs, and the Claude and OpenAI API keys (plus an OpenAI-style server address). Keys are kept in `runs/.console/settings.json` (mode 600), shown only as their last four characters, and passed to the runs the console starts. Test this model sends one short message.
 
-Pages refresh every few seconds, so a live run moves on its own.
+Pages refresh every few seconds, so a live run moves on its own. A project page can be opened at a place: `/p/<id>?tab=spec|changes|overview|arch|map|plan|tasks|sessions|files|tests`, `&run=<run>`, `&task=<task>`, `&file=<path>`, `&change=<change id>`, `&panel=new|resume|change` (the run panel, filled in), `&assistant=1`.
 
 ## Starting runs
 
@@ -75,7 +79,7 @@ The Models page starts llama.cpp's `llama-server`. The console finds the binary 
 | `projects/models.jac`, `projects/ModelsView.jac` | Server and page: model files, llama-servers, starting and stopping them |
 | `projects/settings.jac`, `projects/keys.jac`, `projects/SettingsView.jac`, `projects/ModelPicker.jac` | Model settings and API keys, and the model picker |
 | `projects/specs.jac` | Server: the user's projects and change requests (create, read, edit, check) |
-| `projects/chat.jac`, `projects/llm.jac` | Server: the assistant, and the model client shared with the harness |
+| `projects/assistant.jac`, `projects/spec_format.jac`, `projects/llm.jac` | Server: the assistant (sessions, scopes, tools), the spec formats it writes, and the model client shared with the harness |
 | `projects/task_detail.jac` | Server: one task's attempts, failures, proof and changed files, for the drawer |
 | `projects/ProjectsTable.jac`, `projects/LaunchesView.jac` | The Projects and Launches pages |
-| `project/` | The project page (`ProjectShell.jac`), one file per tab, the spec editor (`SpecEditor.jac`), the drawers (`TaskDrawer.jac`, `RunPanel.jac`, `ChatPanel.jac`), the timeline and shared pieces |
+| `project/` | The project page (`ProjectShell.jac`), one file per tab, the spec editor (`SpecEditor.jac`), the file tree (`FileTree.jac`), the drawers (`TaskDrawer.jac`, `RunPanel.jac`) and the assistant (`AssistantPanel.jac`, mounted by `pages/layout.jac`), the timeline and shared pieces |

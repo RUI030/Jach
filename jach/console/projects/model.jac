@@ -142,6 +142,7 @@ obj DiffLine {
 """A file's text at one version, with the changes from the version before it when a version is picked."""
 obj FileView {
     has path: str,
+        abs: str = "",
         versions: list[str] = [],
         version: int = -1,
         lines: list[DiffLine] = [];
@@ -365,6 +366,41 @@ obj ChatView {
     has spec_id: str,
         messages: list[ChatMsg] = [],
         spec: SpecDraft | None = None,
+        model: str = "",
+        error: str = "";
+}
+
+"""An assistant session in the session list."""
+obj AssistantSession {
+    has id: str,
+        title: str = "",
+        scope: str = "all",
+        project: str = "",
+        updated: float = 0.0,
+        count: int = 0;
+}
+
+"""A button under an assistant message: open a console page, or a file in VS Code."""
+obj AssistantButton {
+    has label: str,
+        kind: str = "open",
+        target: str = "";
+}
+
+"""One assistant message, with the tools it used and its buttons."""
+obj AssistantMsg {
+    has role: str,
+        text: str = "",
+        at: float = 0.0,
+        changed: bool = False,
+        tools: list[str] = [],
+        buttons: list[AssistantButton] = [];
+}
+
+"""A session with its messages."""
+obj AssistantView {
+    has session: AssistantSession,
+        messages: list[AssistantMsg] = [],
         model: str = "",
         error: str = "";
 }

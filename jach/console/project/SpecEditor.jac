@@ -8,11 +8,21 @@ glob VERBS: list[tuple[str, str]] = [
     ("expect", "expect text"), ("expect_not", "expect no text"), ("expect_url", "expect address"), ("reload", "reload page")
 ];
 
-"""A copy of a spec, so edits do not touch the one the page read until they are saved."""
+"""A copy of a spec, so edits do not touch the one the page read until they are saved.
+Plain objects, not record constructors: the client bundle does not carry these record classes."""
 def copy_spec(d: SpecDraft) -> SpecDraft {
-    return SpecDraft(id=d.id, kind=d.kind, title=d.title, goal=d.goal, level=d.level, base=d.base,
-                     actions=[ActionDraft(name=a.name, steps=[StepDraft(verb=s.verb, target=s.target, value=s.value) for s in a.steps]) for a in d.actions],
-                     retire=[r for r in d.retire], base_actions=d.base_actions, editable=d.editable, path=d.path, problems=d.problems, updated=d.updated);
+    copied: any = JSON.parse(JSON.stringify(d));
+    return copied;
+}
+
+"""A new step or check, as a plain object."""
+def blank_step(verb: str, target: str) -> StepDraft {
+    s: any = {"verb": verb, "target": target, "value": ""};
+    return s;
+}
+def blank_action() -> ActionDraft {
+    a: any = {"name": "", "steps": [blank_step("open", "/")]};
+    return a;
 }
 
 """A step as one line of text, for the read-only view."""
@@ -51,7 +61,7 @@ def:pub StepRow(step: StepDraft, index: int, editable: bool, onChange: Callable[
 def:pub ActionCard(action: ActionDraft, index: int, editable: bool, retired: bool, onChange: Callable[[], None], onRemove: Callable[[int], None]) -> JsxElement {
     def set_name(e: ChangeEvent) { action.name = str(e.target.value); onChange(); }
     def add_step(e: MouseEvent) {
-        action.steps.append(StepDraft(verb=("open" if len(action.steps) == 0 else "expect"), target=("/" if len(action.steps) == 0 else "")));
+        action.steps.append(blank_step("open" if len(action.steps) == 0 else "expect", "/" if len(action.steps) == 0 else ""));
         onChange();
     }
     def drop_step(i: int) { action.steps.pop(i); onChange(); }
@@ -102,7 +112,7 @@ def:pub SpecEditor(spec: SpecDraft, onSave: Callable[[SpecDraft], None], saving:
     def set_goal(e: ChangeEvent) { d.goal = str(e.target.value); changed(); }
     def set_level(e: ChangeEvent) { d.level = int(e.target.value); changed(); }
     def add_action(e: MouseEvent) {
-        d.actions.append(ActionDraft(name="", steps=[StepDraft(verb="open", target="/")]));
+        d.actions.append(blank_action());
         changed();
     }
     def drop_action(i: int) { d.actions.pop(i); changed(); }
