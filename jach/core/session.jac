@@ -202,7 +202,7 @@ walker Session {
         }
         if call["tool"] in ["read", "write"] and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
         if call["tool"] == "submit" and res["status"] == "ok" and self.tests and self.phase == "task" {
-            st = run_suite(self.project_dir, names=self.tests);
+            st = run_suite(self.project_dir);
             bad = [n for n in self.tests if st["rows"].get(n) != "passed"];
             if bad {
                 why = st["fails"].get(bad[0], "") if st["ran"] else "the tests did not run:\n" + "\n".join(st["errors"]);

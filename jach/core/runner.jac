@@ -129,7 +129,7 @@ def tests_intro(spec: dict, required: list[str], retired: list[str] = []) -> str
 def task_passes(project_dir: str, t: Task, port: int, acts: list[dict]) -> bool {
     if run_tool(project_dir, "submit", {}, port)["status"] != "ok" { return False; }
     if missing_bodies(project_dir, t.implements) { return False; }
-    if t.tests and not all([run_suite(project_dir, names=t.tests)["rows"].get(n) == "passed" for n in t.tests]) { return False; }
+    if t.tests and not all([run_suite(project_dir)["rows"].get(n) == "passed" for n in t.tests]) { return False; }
     return all([r["status"] == "ok" for r in run_actions(project_dir, port, acts)]) if acts else True;
 }
 
