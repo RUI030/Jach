@@ -146,7 +146,15 @@ def list_files(project_dir: str, folder: str) -> dict {
     under = folder.strip().strip("/");
     files = [f for f in project_files(project_dir) if not under or f == under or f.startswith(under + "/")];
     if not files { return result("failed", folder, f"failed: no files under `{folder}`.", "not-found"); }
-    rows = [f"{rel}: " + outline(os.path.join(project_dir, rel)) if rel.endswith(".jac") else rel for rel in files];
+    # The scaffold's jac-shadcn components are one line, not an outline each: they are not the model's code, and their
+    # outlines were most of a 23k-character listing in Opus's SchemaDraw review (decided 2026-12-07).
+    listed = os.path.join(project_dir, ".jach-scaffold");
+    scaffold = set(open(listed).read().split("\n")) if os.path.isfile(listed) else set();
+    ui = [f for f in files if f in scaffold and f.startswith("components/ui/")];
+    rows = [f"{rel}: " + outline(os.path.join(project_dir, rel)) if rel.endswith(".jac") else rel for rel in files if rel not in ui];
+    if ui {
+        rows.append(f"components/ui/: {len(ui)} jac-shadcn components from the scaffold (read one to see its props): " + ", ".join([str(os.path.basename(f)).replace(".jac", "") for f in ui]));
+    }
     return result("ok", under or ".", "\n".join([r.rstrip() for r in rows]));
 }
 

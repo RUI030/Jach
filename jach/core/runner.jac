@@ -79,7 +79,9 @@ def review_intro(spec: dict, items: list[str], tasks: list[Task], entry_file: st
               "the coverage list names, for every requirement item above, the file and line that build it (`N. done <file>:<line>`); an item marked `N. missing` fails",
               "every browser action passes, in order on one fresh copy of the app; the server restarts before the last one"];
     return (f"App: {spec['goal']}\n\nAll {len(tasks)} tasks are done: " + "; ".join([f"{t.tid} {t.title}" for t in tasks])
-            + "\n\nReview the app against the requirement, item by item. Read the code for each item. Build what is missing or only partly done, "
+            + "\n\nReview the app against the requirement, item by item. The whole app does not fit in this session, so check each item where it is built: "
+            + "`list` shows every declaration and the line it starts on, `search` finds where a label or name is used, and `read` with `start` and `end` shows just those lines. "
+            + "Build what is missing or only partly done, "
             + "fix what does not do what the item says, and remove code nothing uses. Then call submit with the coverage list.\n\nRequirement items:\n"
             + items_text(items) + "\n\nDone when (submit checks these in order and stops at the first that fails):\n"
             + "\n".join([f"  {i + 1}. {r}" for (i, r) in enumerate(rows)]));
