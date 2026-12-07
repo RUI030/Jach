@@ -51,10 +51,10 @@ def first_failure(run_dir: str, out: str) -> str {
 """Run the project's tests on a fresh copy, so every run starts with no stored data (Jac keys stored data by directory).
 Returns rows {test name: passed|failed|error|skipped}, the failure text of each failed test, and the summary line;
 `ran` is False when no test ran (a test file did not compile, the name matched nothing, or there are no tests)."""
-def run_suite(project_dir: str, path: str = "", name: str = "") -> dict {
+def run_suite(project_dir: str, path: str = "", name: str = "", names: list[str] = []) -> dict {
     copy = f"{project_dir.rstrip(os.sep)}-tests-{time.time_ns()}";
     shutil.copytree(project_dir, copy, symlinks=True, ignore=shutil.ignore_patterns("node_modules", ".jac", "dist", "build"));
-    args = ["test", path if path else ".", "-v"] + (["-t", name] if name else []);
+    args = ["test", path if path else ".", "-v"] + (["-t", name] if name else []) + (["-f", name_filter(names)] if names and not name and name_filter(names) else []);
     try {
         # One worker: a full run otherwise starts one per core for a handful of tests.
         with test_lock() { r = jac_cmd(copy, args, 300, {"JAC_TEST_JOBS": "0"}); }
@@ -74,6 +74,13 @@ def run_suite(project_dir: str, path: str = "", name: str = "") -> dict {
     } finally {
         shutil.rmtree(copy, ignore_errors=True);
     }
+}
+
+"""A `jac test -f` expression that selects the named tests: each name's words joined by `and`, the names by `or`.
+It may select a few more tests that share all of a name's words; callers read only the names they asked for."""
+def name_filter(names: list[str]) -> str {
+    parts = [" and ".join(ws) for ws in [re.findall(r"[A-Za-z0-9_]+", n) for n in names] if ws];
+    return " or ".join([f"({p})" for p in parts]);
 }
 
 """Why a suite run ran no test, as one failure text."""

@@ -26,7 +26,9 @@ def action_line(a: dict) -> str {
 }
 
 """The checks submit runs, in order, as the card's `Done when` list (the same order as tools.run_tool and Session.act).
-`earlier` are the finished tasks' actions: submit runs them again, so a task cannot break what is done."""
+`earlier` are the finished tasks' actions. A task with actions of its own runs them first, since actions run on the data the
+earlier ones leave; a task with none runs no browser action. The finished tasks' tests and the full action list run once, after the
+last task (cli.jac), not on every submit."""
 def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], with_actions: bool, earlier_tests: list[str] = [], order: list[str] = []) -> str {
     rows = ["jac check passes on the whole project",
             f"{entry_file} imports every server function the client calls",
@@ -38,7 +40,7 @@ def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], wi
         mine = [a["name"] for a in t.actions];
         rows.append("these browser actions pass, run in this order on one fresh copy of the app, each on the data the ones before it left; the server restarts before the last one:\n"
             + "\n".join([("   " + action_line(a)) + ("" if a["name"] in mine else " (from a finished task)") for a in in_order(t.actions + earlier, order)]));
-    } elif with_actions and earlier { rows.append("the finished tasks' actions still pass: " + ", ".join([a["name"] for a in in_order(earlier, order)])); }
+    }
     return "Done when (submit checks these in order and stops at the first that fails):\n" + "\n".join([f"  {i + 1}. {r}" for (i, r) in enumerate(rows)]);
 }
 
@@ -58,7 +60,7 @@ def task_intro(t: Task, requirement: str, done: list[Task], attempts: list[dict]
     for a in attempts {
         s += f"\nEarlier attempt {a['n']}: {a['outcome']} after {a['turns']} replies; files changed: {', '.join(a['changed']) or 'none'}; last result: {a['last']}";
     }
-    return s + "\n\n" + done_when(t, bare, entry_file, [a for d in done for a in d.actions], with_actions, [n for d in done for n in d.tests], order);
+    return s + "\n\n" + done_when(t, bare, entry_file, [a for d in done for a in d.actions], with_actions, [], order);
 }
 
 """The card head of the Plan session. On a change request (spec has `base_goal`) the app exists and its actions already pass."""
@@ -127,7 +129,7 @@ def tests_intro(spec: dict, required: list[str], retired: list[str] = []) -> str
 def task_passes(project_dir: str, t: Task, port: int, acts: list[dict]) -> bool {
     if run_tool(project_dir, "submit", {}, port)["status"] != "ok" { return False; }
     if missing_bodies(project_dir, t.implements) { return False; }
-    if t.tests and not all([run_suite(project_dir)["rows"].get(n) == "passed" for n in t.tests]) { return False; }
+    if t.tests and not all([run_suite(project_dir, names=t.tests)["rows"].get(n) == "passed" for n in t.tests]) { return False; }
     return all([r["status"] == "ok" for r in run_actions(project_dir, port, acts)]) if acts else True;
 }
 
@@ -234,8 +236,8 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             t +>:Has:+> Step(kind="task");
             before = snapshot(project_dir);
             w = t spawn Session(server=server, log=log, project_dir=project_dir, sid=f"{t.tid}-{t.attempts}",
-                                intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order), actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] else []),
-                                tests=t.tests + [n for d in done for n in d.tests], frozen=frozen,
+                                intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order), actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] and t.actions else []),
+                                tests=t.tests, frozen=frozen,
                                 dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
             turns += w.n;
             card = w.card;

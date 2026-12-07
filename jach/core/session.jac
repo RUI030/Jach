@@ -70,9 +70,9 @@ def pitfalls_text -> str {
 }
 
 glob TUNED = os.environ.get("JACH_TUNED", "0") == "1";  # setting: 1 for a model trained on this Jac version (JacLLM); 0 for Claude, GPT or an untrained base
-glob MAX_FAILURES = 5;
-glob MAX_TURNS = 40;
-glob STEP_TOKENS = 32000;
+glob MAX_FAILURES = int(os.environ.get("JACH_MAX_FAILURES", "5"));  # setting: failed replies in a row before a session stalls
+glob MAX_TURNS = int(os.environ.get("JACH_MAX_TURNS", "40"));  # setting: replies per session; a large app's tasks may need more
+glob STEP_TOKENS = int(os.environ.get("JACH_STEP_TOKENS", "32000"));  # setting: a step's prompt budget, preloaded reference excluded; match the student model's context
 glob TEMPERATURE = float(os.environ.get("JACH_TEMPERATURE", "0.6"));  # setting: at 0.2 JacLLM (1113 adapter) loops inside <think> and never closes it; 0.6 is its README's eval setting
 glob REPLY_TOKENS = 16384;  # one reply; a model that thinks first (JacLLM) used 4096 on thinking alone and was cut off before its call
 glob TEACHER_REPLIES = 6;  # replies with a change, plan or run call a teacher may write in one turn at the wheel; reading is not counted
@@ -202,7 +202,7 @@ walker Session {
         }
         if call["tool"] in ["read", "write"] and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
         if call["tool"] == "submit" and res["status"] == "ok" and self.tests and self.phase == "task" {
-            st = run_suite(self.project_dir);
+            st = run_suite(self.project_dir, names=self.tests);
             bad = [n for n in self.tests if st["rows"].get(n) != "passed"];
             if bad {
                 why = st["fails"].get(bad[0], "") if st["ran"] else "the tests did not run:\n" + "\n".join(st["errors"]);
