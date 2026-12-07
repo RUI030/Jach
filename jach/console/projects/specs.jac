@@ -1,12 +1,15 @@
 """The user's own projects and change requests: create, read, edit and check task specs.
-A project's spec is jach/tasks/user/<id>.json; a change request is jach/tasks/user/change/<name>.json with id change-<name>.
+A new project is a git repository in the projects home (see store.projects_home and gitproj.jac): its spec is <folder>/.jach/spec.json
+and its change requests <folder>/.jach/changes/<name>.json (id change-<name>); every edit is a commit there.
+Projects made before git projects keep jach/tasks/user/<id>.json and jach/tasks/user/change/<name>.json.
 The benchmark specs under jach/tasks/ are shown but never written."""
 import os;
 import re;
 import json;
 import time;
 import from .model { SpecDraft, ActionDraft, StepDraft }
-import from .store { repo_root, read_json, spec_file }
+import from .store { repo_root, read_json, spec_file, projects_home, git_projects }
+import from .gitproj { init_project, git, AUTHOR }
 
 glob VERBS: list[str] = ["open", "click", "fill", "press", "wait", "expect", "expect_not", "expect_url", "reload"];
 glob WRITES: list[str] = ["server.jac", "frontend.jac", "main.jac"];
@@ -19,8 +22,13 @@ def user_change_dir -> str { return os.path.join(user_dir(), "change"); }
 def spec_location(spec_id: str) -> tuple[str, bool] {
     if not re.fullmatch(r"[\w.-]+", spec_id) { return ("", False); }
     short = spec_id.replace("change-", "", 1);
-    for (p, mine) in [(os.path.join(user_dir(), spec_id + ".json"), True), (os.path.join(user_change_dir(), short + ".json"), True),
-                      (os.path.join(tasks_dir(), spec_id + ".json"), False), (os.path.join(tasks_dir(), "change", short + ".json"), False)] {
+    cands = [(os.path.join(user_dir(), spec_id + ".json"), True), (os.path.join(user_change_dir(), short + ".json"), True),
+             (os.path.join(tasks_dir(), spec_id + ".json"), False), (os.path.join(tasks_dir(), "change", short + ".json"), False)];
+    for g in git_projects() {
+        if os.path.basename(g) == spec_id { cands.append((os.path.join(g, ".jach", "spec.json"), True)); }
+        cands.append((os.path.join(g, ".jach", "changes", short + ".json"), True));
+    }
+    for (p, mine) in cands {
         if os.path.isfile(p) { return (p, mine); }
     }
     return ("", False);
@@ -67,12 +75,19 @@ def problems_of(d: SpecDraft) -> list[str] {
     return out;
 }
 
+"""A spec file's path as the page shows it: under the repository, or ~/… for a git project."""
+def shown_path(path: str) -> str {
+    if not path { return ""; }
+    if git_home_of(path) { return path.replace(os.path.expanduser("~"), "~", 1); }
+    return os.path.relpath(path, repo_root());
+}
+
 """A spec file's content as the editor's record."""
 def to_draft(spec_id: str, data: dict[str, any], path: str, mine: bool) -> SpecDraft {
     kind = "change" if data.get("base") or "/change/" in path else "base";
     d = SpecDraft(id=spec_id, kind=kind, title=str(data.get("title", "")), goal=str(data.get("goal", "")), level=int(data.get("level", 0) or 0),
                   base=str(data.get("base", "")), retire=[str(x) for x in data.get("retire", [])], editable=mine,
-                  path=os.path.relpath(path, repo_root()) if path else "", updated=os.path.getmtime(path) if path else 0.0);
+                  path=shown_path(path), updated=os.path.getmtime(path) if path else 0.0);
     for a in data.get("actions", []) {
         d.actions.append(ActionDraft(name=str(a.get("name", "")), steps=[to_step(s) for s in a.get("steps", [])]));
     }
@@ -106,6 +121,21 @@ def write_json(path: str, data: dict[str, any]) {
     os.replace(tmp, path);
 }
 
+"""The git project folder a spec file is in, or an empty string."""
+def git_home_of(path: str) -> str {
+    marker = os.sep + ".jach" + os.sep;
+    return path.split(marker)[0] if marker in path else "";
+}
+
+"""Commit one spec file of a git project (after an edit, a new change request, or a delete)."""
+def commit_spec(path: str, message: str) {
+    home = git_home_of(path);
+    if not home { return; }
+    rel = os.path.relpath(path, home);
+    git(home, ["add", "-A", "--", rel]);
+    git(home, AUTHOR + ["commit", "-q", "-m", message, "--", rel]);
+}
+
 """A spec by id as the editor shows it, or None."""
 def:pub get_spec(spec_id: str, stamp: int) -> SpecDraft | None {
     (path, mine) = spec_location(spec_id);
@@ -118,18 +148,21 @@ def:pub save_spec(draft: SpecDraft) -> SpecDraft | None {
     (path, mine) = spec_location(draft.id);
     if not path or not mine { return None; }
     write_json(path, from_draft(draft, read_json(path, {})));
+    commit_spec(path, ("Edit change request " + draft.id) if draft.kind == "change" else "Edit requirement");
     return to_draft(draft.id, read_json(path, {}), path, mine);
 }
 
-"""Create an empty project named by its title; returns its id."""
+"""Create an empty project named by its title, as a git repository in the projects home; returns its id (the folder name)."""
 def:pub create_project(title: str) -> str {
     base = slug(title);
     pid = base;
     n = 2;
-    while spec_location(pid)[0] or os.path.isfile(os.path.join(tasks_dir(), pid + ".json")) { pid = f"{base}-{n}"; n += 1; }
-    write_json(os.path.join(user_dir(), pid + ".json"), {"id": pid, "level": 0, "title": title.strip() if title.strip() else pid,
-               "goal": "", "writes": WRITES, "actions": [], "created": time.time()});
-    return pid;
+    home = projects_home();
+    while spec_location(pid)[0] or os.path.isfile(os.path.join(tasks_dir(), pid + ".json")) or os.path.exists(os.path.join(home, pid)) { pid = f"{base}-{n}"; n += 1; }
+    os.makedirs(home, exist_ok=True);
+    err = init_project(os.path.join(home, pid), {"id": pid, "level": 0, "title": title.strip() if title.strip() else pid,
+                       "goal": "", "writes": WRITES, "actions": [], "created": time.time()});
+    return pid if not err else "";
 }
 
 """Create an empty change request for a project; returns its id."""
@@ -138,13 +171,16 @@ def:pub create_change(project_id: str, title: str) -> str {
     base = slug(project_id + "-" + (title if title.strip() else "change"));
     name = base;
     n = 2;
-    while os.path.isfile(os.path.join(user_change_dir(), name + ".json")) or os.path.isfile(os.path.join(tasks_dir(), "change", name + ".json")) {
+    while spec_location("change-" + name)[0] {
         name = f"{base}-{n}";
         n += 1;
     }
     cid = "change-" + name;
-    write_json(os.path.join(user_change_dir(), name + ".json"), {"id": cid, "base": project_id, "kind": "feature",
-               "title": title.strip(), "goal": "", "actions": [], "retire": [], "created": time.time()});
+    (spec_path, mine) = spec_location(project_id);
+    home = git_home_of(spec_path);
+    target = os.path.join(home, ".jach", "changes", name + ".json") if home else os.path.join(user_change_dir(), name + ".json");
+    write_json(target, {"id": cid, "base": project_id, "kind": "feature", "title": title.strip(), "goal": "", "actions": [], "retire": [], "created": time.time()});
+    commit_spec(target, "New change request " + cid);
     return cid;
 }
 
@@ -154,7 +190,9 @@ def newest_key(d: SpecDraft) -> float { return -d.updated; }
 """Every change request for a project (the benchmark's and the user's), newest file first."""
 def:pub list_changes(project_id: str, stamp: int) -> list[SpecDraft] {
     out: list[SpecDraft] = [];
-    for (folder, mine) in [(user_change_dir(), True), (os.path.join(tasks_dir(), "change"), False)] {
+    folders = [(user_change_dir(), True), (os.path.join(tasks_dir(), "change"), False)];
+    for g in git_projects() { folders.append((os.path.join(g, ".jach", "changes"), True)); }
+    for (folder, mine) in folders {
         try { names = os.listdir(folder); } except Exception { continue; }
         for n in names {
             if not n.endswith(".json") { continue; }
@@ -171,6 +209,8 @@ def:pub list_changes(project_id: str, stamp: int) -> list[SpecDraft] {
 def:pub delete_spec(spec_id: str) -> bool {
     (path, mine) = spec_location(spec_id);
     if not path or not mine { return False; }
+    if git_home_of(path) and path.endswith(os.path.join(".jach", "spec.json")) { return False; }
     os.remove(path);
+    commit_spec(path, "Delete " + spec_id);
     return True;
 }

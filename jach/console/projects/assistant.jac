@@ -15,7 +15,7 @@ import time;
 import from .model { AssistantView, AssistantSession, AssistantMsg, AssistantButton, ProjectSummary, RunSummary, FileView, SpecDraft }
 import from .store { runs_dir, list_projects, get_run, get_files, get_file_view }
 import from .task_detail { get_task }
-import from .specs { spec_location, get_spec, create_project, create_change, list_changes, write_json }
+import from .specs { spec_location, get_spec, create_project, create_change, list_changes, write_json, commit_spec }
 import from .keys { load_settings, saved_keys }
 import from .llm { chat }
 import from .spec_format { FORMAT, CHANGE_FORMAT, well_formed }
@@ -243,6 +243,7 @@ def run_tool(name: str, args: dict[str, any], scope: str, project: str) -> tuple
         for k in ["title", "goal", "actions", "retire", "level"] { if k in a { merged[k] = a[k]; } }
         if not well_formed(merged) { return ("refused: actions must be a list of {name, steps: [[verb, ...], ...]}.", False); }
         write_json(path, merged);
+        commit_spec(path, "Assistant: edit " + sid);
         d = get_spec(sid, 0);
         return (f"saved {sid}." + ((" Not ready to run: " + " ".join(d.problems)) if d is not None and d.problems else " Ready to run."), True);
     }
@@ -252,16 +253,17 @@ def run_tool(name: str, args: dict[str, any], scope: str, project: str) -> tuple
         (path, mine) = spec_location(cid);
         data: dict[str, any] = json.loads(open(path).read());
         for k in ["goal", "actions", "retire"] { if k in a { data[k] = a[k]; } }
-        if well_formed(data) { write_json(path, data); }
+        if well_formed(data) { write_json(path, data); commit_spec(path, "Assistant: write change request " + cid); }
         return (f"created change request {cid} for {target}; open it with /p/{target}?tab=changes&change={cid}.", True);
     }
     if name == "create_project" {
         if locked { return ("refused: projects are created from the everything scope.", False); }
         pid = create_project(str(a.get("title", "")));
+        if not pid { return ("refused: the project folder could not be made.", False); }
         (path, mine) = spec_location(pid);
         data: dict[str, any] = json.loads(open(path).read());
         for k in ["goal", "actions", "level"] { if k in a { data[k] = a[k]; } }
-        if well_formed(data) { write_json(path, data); }
+        if well_formed(data) { write_json(path, data); commit_spec(path, "Assistant: write requirement"); }
         return (f"created project {pid}; open it with /p/{pid}.", True);
     }
     return (f"refused: there is no tool {name}.", False);

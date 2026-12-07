@@ -2,6 +2,7 @@
 
   jac run jach/core/cli.jac <spec.json>
 Settings (environment): JACH_MODEL_SERVER (a llama-server address, or another model spec from llm.jac: anthropic:<model>, openai:<model>, claude-cli:<model>, codex-cli), JACH_PORT, JACH_PLAN=1 (plan first when the spec has no task list),
+JACH_PROJECT=<project folder> (a git project, see gitproj.jac: the run works on its own branch and worktree, commits the scaffold, the tests and each passed task, and merges into the project when it passes),
 JACH_RESUME=<run dir> (continue that run's project and task list),
 JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
@@ -19,6 +20,7 @@ import from check { jac_version, project_files, test_blocks }
 import from commands { run_suite }
 import from review { review }
 import from runner { run_project, MAX_ATTEMPTS }
+import from gitproj { start_run, commit, finish_run, main_has_app }
 
 with entry {
     here_dir = os.path.dirname(os.path.abspath(__file__));
@@ -27,6 +29,11 @@ with entry {
     spec_path = sys.argv[-1] if sys.argv[-1].endswith(".json") else os.path.join(repo, "jach", "tasks", "level1-hello.json");
     spec = json.loads(open(spec_path).read());
     base = os.environ.get("JACH_BASE", "");
+    gproj = os.path.abspath(os.environ["JACH_PROJECT"]) if os.environ.get("JACH_PROJECT", "") else "";
+    if gproj and not resume and not base and main_has_app(gproj) {
+        print("this project is already built on its main branch; change it with a change request");
+        sys.exit(1);
+    }
     if resume {
         run_dir = os.path.abspath(resume);
         run_id = os.path.basename(run_dir.rstrip("/"));
@@ -38,11 +45,17 @@ with entry {
         # A change request starts from a finished run's app, its task list and its actions.
         base_dir = os.path.abspath(base);
         run_id = time.strftime("%Y%m%d-%H%M%S");
-        run_dir = os.path.join(repo, "runs", run_id);
-        project_dir = os.path.join(run_dir, "project");
-        os.makedirs(run_dir, exist_ok=True);
-        # Stored data is keyed by the folder, so the copy starts with none; .jac also holds the installed packages.
-        shutil.copytree(os.path.join(base_dir, "project"), project_dir, symlinks=True);
+        if gproj {
+            # In a git project the change starts on a branch from the base run's branch.
+            (run_dir, project_dir) = start_run(gproj, run_id, "jach/run-" + os.path.basename(base_dir.rstrip("/")));
+            if not project_dir { print("git refused the worktree: " + open(os.path.join(run_dir, "git-error.txt")).read()); sys.exit(1); }
+        } else {
+            run_dir = os.path.join(repo, "runs", run_id);
+            project_dir = os.path.join(run_dir, "project");
+            os.makedirs(run_dir, exist_ok=True);
+            # Stored data is keyed by the folder, so the copy starts with none; .jac also holds the installed packages.
+            shutil.copytree(os.path.join(base_dir, "project"), project_dir, symlinks=True);
+        }
         if os.path.isfile(os.path.join(base_dir, "spec.json")) { base_spec = json.loads(open(os.path.join(base_dir, "spec.json")).read()); }
         else {
             first = json.loads(open(os.path.join(base_dir, "events.jsonl")).readline());
@@ -57,17 +70,32 @@ with entry {
                 "base_tasks": [{**r, "done": True, "actions": [n for n in r["actions"] if n not in retire], "tests": [n for n in r.get("tests", []) if n not in retire]} for r in base_rows]};
     } else {
         run_id = time.strftime("%Y%m%d-%H%M%S");
-        run_dir = os.path.join(repo, "runs", run_id);
-        project_dir = os.path.join(run_dir, "project");
+        made_in = "";
+        if gproj {
+            # In a git project the build starts on a branch from main, in its own worktree.
+            (run_dir, project_dir) = start_run(gproj, run_id, "HEAD");
+            if not project_dir { print("git refused the worktree: " + open(os.path.join(run_dir, "git-error.txt")).read()); sys.exit(1); }
+            made_in = os.path.join(run_dir, "scaffold");
+            os.makedirs(made_in, exist_ok=True);
+        } else {
+            run_dir = os.path.join(repo, "runs", run_id);
+            project_dir = os.path.join(run_dir, "project");
+            os.makedirs(run_dir, exist_ok=True);
+            made_in = run_dir;
+        }
         # The scaffold comes from the installed Jac (`jac create`), so it follows the version; our files go on top.
-        os.makedirs(run_dir, exist_ok=True);
-        made = subprocess.run(["jac", "create", "project", "--use", "jac-shadcn"], cwd=run_dir, capture_output=True, text=True, timeout=600);
+        made = subprocess.run(["jac", "create", "project", "--use", "jac-shadcn"], cwd=made_in, capture_output=True, text=True, timeout=600);
         if made.returncode != 0 { print("jac create failed:\n" + made.stdout[-2000:] + made.stderr[-2000:]); sys.exit(1); }
+        if gproj {
+            shutil.copytree(os.path.join(made_in, "project"), project_dir, symlinks=True, dirs_exist_ok=True);
+            shutil.rmtree(made_in, ignore_errors=True);
+        }
         for extra in ["AGENTS.md"] { if os.path.isfile(os.path.join(project_dir, extra)) { os.remove(os.path.join(project_dir, extra)); } }
         ours = ["main.jac", "server.jac", "frontend.jac"];
         # The scaffold's own Jac files, so the description rule and hard warnings skip them (check.own_files).
         with open(os.path.join(project_dir, ".jach-scaffold"), "w") as f { f.write("\n".join([p for p in project_files(project_dir) if p not in ours])); }
         for name in ours { shutil.copy(os.path.join(repo, "jach", "template", name), os.path.join(project_dir, name)); }
+        if gproj { commit(project_dir, "Scaffold: jac create and the jach template", run_id, os.environ.get("JACH_MODEL_SERVER", "")); }
     }
     if not resume { with open(os.path.join(run_dir, "spec.json"), "w") as f { f.write(json.dumps(spec, indent=1)); } }
     server = os.environ.get("JACH_MODEL_SERVER", "http://127.0.0.1:8791");
@@ -76,6 +104,8 @@ with entry {
     opts = {"plan": os.environ.get("JACH_PLAN", "") == "1", "resume": bool(resume), "feedback": os.environ.get("JACH_BROWSER_FEEDBACK", "1") == "1",
             "dry": os.environ.get("JACH_DRY", "") == "1", "port": port, "admin": admin,
             "teacher": os.environ.get("JACH_TEACHER", "")};
+    # In a git project the runner commits the tests and each task that passes.
+    if gproj { opts["commit"] = lambda (title: str, body: str) -> str { return commit(project_dir, title, run_id, server, body); }; }
 
     log = RunLog(run_dir=run_dir);
     log.meta({"run": run_id, "jac": jac_version(), "model_server": server, "limits": {"failures": 5, "turns": 40, "step_tokens": 32000, "attempts": MAX_ATTEMPTS}, "fold": "failures-only"});
@@ -119,6 +149,11 @@ with entry {
         works = review(project_dir, run_dir, spec["goal"], port, os.environ["JACH_REVIEW"]);
         log.event("review", "harness", {"model": os.environ["JACH_REVIEW"], "works": works});
         print(f"review: {works} ({run_dir}/review.md)");
+    }
+    if gproj {
+        said = finish_run(gproj, run_id, run_dir, out["outcome"] == "passed" and passed, str(spec.get("title", spec["id"])), server);
+        log.event("git", "harness", {"result": said});
+        print("git: " + said);
     }
     print("RESULT", spec["id"], "harness=" + out["outcome"], "browser=" + ("passed" if passed else "failed"), "tests=" + tests_out, "turns=" + str(out["turns"]));
 }

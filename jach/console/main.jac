@@ -7,6 +7,7 @@ import from projects.store {
 import from projects.models { list_models, list_model_servers, start_model, stop_model }
 import from projects.settings { get_settings, save_settings, test_model }
 import from projects.specs { get_spec, save_spec, create_project, create_change, list_changes, delete_spec }
+import from projects.history { get_history, merge_run }
 import from projects.assistant {
     list_assistant_sessions, new_assistant_session, get_assistant_session, rename_assistant_session, delete_assistant_session, send_assistant_message
 }

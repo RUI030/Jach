@@ -28,6 +28,24 @@ def repo_root() -> str {
     return os.path.abspath(os.path.join(os.getcwd(), "..", ".."));
 }
 
+"""Where the user's git projects live: JACH_PROJECTS_DIR, else ~/jach-projects."""
+def projects_home() -> str {
+    return os.path.abspath(os.path.expanduser(os.environ.get("JACH_PROJECTS_DIR", "") or "~/jach-projects"));
+}
+
+"""Every git project folder (a folder in the projects home with .jach/spec.json), by name."""
+def git_projects() -> list[str] {
+    home = projects_home();
+    try { names = sorted(os.listdir(home)); } except Exception { return []; }
+    return [os.path.join(home, n) for n in names if os.path.isfile(os.path.join(home, n, ".jach", "spec.json"))];
+}
+
+"""The git project folder a run belongs to, or an empty string for a run under runs/."""
+def project_of_run(run_dir: str) -> str {
+    marker = os.sep + os.path.join(".jach", "runs") + os.sep;
+    return run_dir.split(marker)[0] if marker in run_dir else "";
+}
+
 """The runs/ folder."""
 def runs_dir() -> str {
     return os.path.join(repo_root(), "runs");
@@ -37,7 +55,12 @@ def runs_dir() -> str {
 def run_path(run_id: str) -> str {
     if not re.fullmatch(r"[\w.-]+", run_id) or run_id.startswith(".") { return ""; }
     p = os.path.join(runs_dir(), run_id);
-    return p if os.path.isfile(os.path.join(p, "events.jsonl")) else "";
+    if os.path.isfile(os.path.join(p, "events.jsonl")) { return p; }
+    for g in git_projects() {
+        q = os.path.join(g, ".jach", "runs", run_id);
+        if os.path.isfile(os.path.join(q, "events.jsonl")) { return q; }
+    }
+    return "";
 }
 
 """Every event of a run, in order; a half-written last line is skipped."""
@@ -64,8 +87,13 @@ def read_json(path: str, fallback: any) -> any {
 def spec_file(spec_id: str) -> dict[str, any] {
     base = os.path.join(repo_root(), "jach", "tasks");
     short = spec_id.replace("change-", "", 1);
-    for p in [os.path.join(base, spec_id + ".json"), os.path.join(base, "change", short + ".json"),
-              os.path.join(base, "user", spec_id + ".json"), os.path.join(base, "user", "change", short + ".json")] {
+    cands = [os.path.join(base, spec_id + ".json"), os.path.join(base, "change", short + ".json"),
+             os.path.join(base, "user", spec_id + ".json"), os.path.join(base, "user", "change", short + ".json")];
+    for g in git_projects() {
+        if os.path.basename(g) == spec_id { cands.append(os.path.join(g, ".jach", "spec.json")); }
+        cands.append(os.path.join(g, ".jach", "changes", short + ".json"));
+    }
+    for p in cands {
         if os.path.isfile(p) { return read_json(p, {}); }
     }
     return {};
@@ -217,8 +245,14 @@ def summarize(run_id: str) -> RunSummary | None {
 
 """Every run id under runs/ (folders that hold an events.jsonl), oldest first."""
 def all_run_ids() -> list[str] {
-    try { names = sorted(os.listdir(runs_dir())); } except Exception { return []; }
-    return [n for n in names if not n.startswith(".") and os.path.isfile(os.path.join(runs_dir(), n, "events.jsonl"))];
+    try { names = sorted(os.listdir(runs_dir())); } except Exception { names = []; }
+    out = [n for n in names if not n.startswith(".") and os.path.isfile(os.path.join(runs_dir(), n, "events.jsonl"))];
+    for g in git_projects() {
+        d = os.path.join(g, ".jach", "runs");
+        try { more = os.listdir(d); } except Exception { more = []; }
+        out = out + [n for n in more if os.path.isfile(os.path.join(d, n, "events.jsonl"))];
+    }
+    return sorted(out);
 }
 
 """List every project with its runs (change requests included), the most recently active project first. `stamp` only defeats the client's read cache."""
@@ -257,6 +291,18 @@ def:pub list_projects(stamp: int) -> list[ProjectSummary] {
         }
         projects[pid].mine = True;
         projects[pid].created = float(spec.get("created", 0) or os.path.getmtime(os.path.join(udir, n)));
+    }
+    # Git projects: a folder each, with the app at its root and .jach/ beside it.
+    for g in git_projects() {
+        spec = read_json(os.path.join(g, ".jach", "spec.json"), {});
+        pid = os.path.basename(g);
+        if pid not in projects {
+            projects[pid] = ProjectSummary(id=pid, title=str(spec.get("title", pid)), level=int(spec.get("level", 0) or 0));
+        }
+        projects[pid].mine = True;
+        projects[pid].folder = g;
+        projects[pid].built = os.path.isfile(os.path.join(g, ".jach", "main.json"));
+        projects[pid].created = float(spec.get("created", 0) or os.path.getmtime(os.path.join(g, ".jach", "spec.json")));
     }
     def last_seen(p: ProjectSummary) -> float { return p.runs[-1].ended if p.runs else p.created; }
     return sorted(list(projects.values()), key=last_seen, reverse=True);
