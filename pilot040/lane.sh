@@ -24,7 +24,9 @@ model_for() {  # $1 = lane, $2 = level
   case "$1" in
     claude) if [ "$2" -le 3 ]; then echo claude-cli:sonnet; else echo claude-cli:opus; fi ;;
     codex)  echo codex-cli:gpt-6-sol ;;
-    luna)   echo codex-cli:gpt-6-luna ;;   # Sol takes over where Luna stalls (JACH_TEACHER below)
+    luna)   echo codex-cli:gpt-6-luna ;;
+    opus)   echo claude-cli:opus ;;      # one model for every level, for model-vs-model comparisons
+    sonnet) echo claude-cli:sonnet ;;   # Sol takes over where Luna stalls (JACH_TEACHER below)
   esac
 }
 teacher_for() { case "$1" in luna) echo codex-cli:gpt-6-sol ;; *) echo "" ;; esac; }
