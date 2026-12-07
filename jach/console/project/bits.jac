@@ -69,3 +69,9 @@ def:pub when(ts: float) -> str {
     d = new(Date, ts * 1000);  # jac:ignore[W2001]
     return two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
 }
+
+"""Send a browser event the layout or the page listens for (jach-focus, jach-assistant, jach-changed, jach-drawer, jach-assistant-open)."""
+def:pub emit(name: str, detail: any = None) {
+    ev = new(CustomEvent, name, {"detail": detail});  # jac:ignore[E1053,W2001]
+    window.dispatchEvent(ev);  # jac:ignore[E1030]
+}

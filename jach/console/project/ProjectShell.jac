@@ -11,7 +11,7 @@ import from ..projects.launch { list_launches, stop_launch }
 import from ..projects.specs { get_spec, save_spec, list_changes, create_change, delete_spec }
 import from ..projects.task_detail { get_task }
 import from .Timeline { TaskProgress }
-import from .bits { StatusPill, PickButton }
+import from .bits { StatusPill, PickButton, emit }
 import from .OverviewTab { OverviewTab }
 import from .ArchitectureTab { ArchitectureTab }
 import from .FileMapTab { FileMapTab }
@@ -21,7 +21,6 @@ import from .SessionsTab { SessionsTab }
 import from .FilesTab { FilesTab }
 import from .TestsTab { TestsTab }
 import from .RunPanel { RunPanel }
-import from .ChatPanel { ChatPanel }
 import from .ChangesTab { RequirementTab, ChangesTab }
 import from .TaskDrawer { TaskDrawer }
 
@@ -68,7 +67,6 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         changeId: str = "",
         panel: str = "",
         runMode: str = "",
-        chatSpec: str = "",
         saving: bool = False,
         tick: int = 0,
         missing: bool = False,
@@ -86,9 +84,34 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         taskId = t;
         if t { panel = ""; }
         if r { runId = r; }
-        if query_value(search, "assistant") == "1" { chatSpec = projectId; panel = "chat"; tab = "spec"; }
+        # Buttons from the assistant land here: ?tab=, ?file=, ?change=, ?panel=new|resume|change.
+        want_tab = query_value(search, "tab");
+        if want_tab { tab = want_tab; }
+        f = query_value(search, "file");
+        if f { filePath = decodeURIComponent(f); fileVersion = -1; fileView = None; tab = "files"; }
+        c = query_value(search, "change");
+        if c { changeId = c; if not want_tab and not query_value(search, "panel") { tab = "changes"; } }
+        want_panel = query_value(search, "panel");
+        if want_panel in ["new", "resume", "change"] { runMode = want_panel; panel = "run"; emit("jach-drawer"); }
+        if query_value(search, "assistant") == "1" { tab = "spec"; emit("jach-assistant", {"scope": "page"}); }
     }
     useEffect(lambda { read_address(); }, [loc.search]);
+
+    # Tell the layout's assistant what this page shows.
+    useEffect(lambda {
+        emit("jach-focus", {"project": projectId, "tab": tab, "run": (detail.summary.run if detail is not None else runId),
+                            "task": taskId, "file": (filePath if tab == "files" else ""), "change": (changeId if tab == "changes" else "")});
+    }, [projectId, tab, runId, detail, taskId, filePath, changeId]);
+    def on_changed(e: any) { bump(); }
+    def on_assistant(e: any) { panel = ""; if taskId { close_task(); } }
+    useEffect(lambda {
+        window.addEventListener("jach-changed", on_changed);
+        window.addEventListener("jach-assistant-open", on_assistant);
+        return lambda {
+            window.removeEventListener("jach-changed", on_changed);
+            window.removeEventListener("jach-assistant-open", on_assistant);
+        };
+    }, [taskId]);
 
     useEffect(lambda {
         bump();
@@ -204,22 +227,18 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
     def open_panel(which: str) {
         if taskId { close_task(); }
         panel = which;
+        emit("jach-drawer");
     }
     def close_panel() { panel = ""; }
     def open_run(mode: str) { runMode = mode; open_panel("run"); }
     def pick_new_run(e: MouseEvent) { open_run("new"); }
     def pick_resume(e: MouseEvent) { open_run("resume"); }
-    def open_chat(sid: str) { chatSpec = sid; open_panel("chat"); }
-    """The assistant works on the requirement of the user's own project, else on the change request in view (a new one when there is none)."""
-    def pick_assistant(e: MouseEvent) {
-        shown_change = changeId if changeId else (changes[0].id if len(changes) > 0 else "");
-        editable_change = "";
-        for c in changes { if c.id == shown_change and c.editable { editable_change = c.id; } }
-        if project is not None and project.mine and tab != "changes" { open_chat(projectId); }
-        elif editable_change { changeId = editable_change; open_chat(editable_change); }
-        elif project is not None and project.mine { open_chat(projectId); }
-        else { tab = "changes"; new_change(); }
+    """Open the layout's assistant on a spec of this page: the requirement, or a change request."""
+    def open_chat(sid: str) {
+        if sid != projectId { changeId = sid; tab = "changes"; } else { tab = "spec"; }
+        emit("jach-assistant", {"scope": "page"});
     }
+    def pick_assistant(e: MouseEvent) { emit("jach-assistant", {"scope": "project"}); }
     def pick_changes(e: MouseEvent) { tab = "changes"; bump(); }
     def spec_changed() { bump(); }
 
@@ -277,9 +296,6 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
     run_change_spec: SpecDraft | None = None;
     for c in changes { if c.id == changeId { run_change_spec = c; } }
     panel_problems: list[str] = (run_change_spec.problems if run_change_spec is not None else []) if runMode == "change" else (spec.problems if spec is not None else []);
-    chat_kind = "change" if chatSpec != projectId else "base";
-    chat_title = project.title;
-    for c in changes { if c.id == chatSpec { chat_title = c.title if c.title else "new change"; } }
     tabs = SPEC_TABS + (TABS if len(project.runs) > 0 else []);
     def stop_it(e: MouseEvent) { if running is not None { stop_running(running.id); } }
 
@@ -301,7 +317,7 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
             <div className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] gap-2">
                 <div className="flex flex-wrap justify-end gap-2">
                     {if running is not None { <button type="button" onClick={stop_it} className="rounded-md border px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Stop run</button> }}
-                    <button type="button" onClick={pick_assistant} aria-pressed={panel == "chat"} className={"rounded-md border px-3 py-1.5 text-sm " + ("bg-muted" if panel == "chat" else "hover:bg-muted")}>Assistant</button>
+                    <button type="button" onClick={pick_assistant} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Assistant</button>
                     {if len(project.runs) > 0 { <button type="button" onClick={pick_changes} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Change request</button> }}
                     {if can_resume { <button type="button" onClick={pick_resume} aria-pressed={panel == "run" and runMode == "resume"} className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted">Resume</button> }}
                     <button type="button" onClick={pick_new_run} aria-pressed={panel == "run" and runMode == "new"} className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground">New run</button>
@@ -344,9 +360,6 @@ def:pub ProjectShell(projectId: str) -> JsxElement {
         {if panel == "run" {
             <RunPanel key={runMode + changeId} mode={runMode} project={project} run={(passed_base if runMode == "change" else run)} change={run_change_spec}
                 problems={panel_problems} launches={launches} onClose={close_panel} onLaunched={launched} />
-        }}
-        {if panel == "chat" and chatSpec {
-            <ChatPanel specId={chatSpec} specTitle={chat_title} kind={chat_kind} onClose={close_panel} onChanged={spec_changed} />
         }}
     </div>
 }
