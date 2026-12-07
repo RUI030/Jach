@@ -130,6 +130,74 @@
    ]
   },
   {
+   "name": "same browser after a long restart",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "fill",
+     "Your name",
+     "eli"
+    ],
+    [
+     "click",
+     "Create room"
+    ],
+    [
+     "draw",
+     "Whiteboard",
+     "0.3,0.3 0.5,0.6"
+    ],
+    [
+     "fill",
+     "Message",
+     "before the restart"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect",
+     "Strokes: 1"
+    ],
+    [
+     "restart",
+     "15"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "expect",
+     "Strokes: 1"
+    ],
+    [
+     "expect",
+     "before the restart"
+    ],
+    [
+     "expect",
+     "Online: 1"
+    ],
+    [
+     "fill",
+     "Message",
+     "after the restart"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect",
+     "after the restart"
+    ]
+   ]
+  },
+  {
    "name": "name taken",
    "steps": [
     [

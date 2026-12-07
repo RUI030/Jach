@@ -5,8 +5,9 @@ import from log { RunLog }
 import from tools { READS, CHANGES, RUNS, PLANS, PHASE_TOOLS, schemas_for, run_tool }
 import from planning { add_task, drop_task, plan_problems, status_text, tests_problems }
 import from commands { run_suite }
-import from check { jac_version, missing_bodies, probe_rejects_declaration }
+import from check { jac_version, missing_bodies, probe_rejects_declaration, entry_of }
 import from model { render, complete, parse_calls, is_repeating, reference_text }
+import from coverage { unused_endpoints, coverage_problems }
 import from browse { run_actions }
 import from knowledge { skill_list, reserved_text, section_text }
 
@@ -19,7 +20,9 @@ def system_text(version: str, phase: str = "task") -> str {
                      + "The tests are frozen after this phase, and each task is built until its tests pass, so test what each description promises. "
                      + "The card says which functions to test and, under `Done when`, what submit checks.",
             "task": "You build one task of a Jac web app with Jac {version}. The task card says what to build and, under `Done when`, what submit checks. "
-                    + "The page is built from the jac-shadcn components in components/ui; Button and Card are there. For another one, such as an input, a select or a dialog, call install with kind shadcn."}[phase].replace("{version}", version);
+                    + "The page is built from the jac-shadcn components in components/ui; Button and Card are there. For another one, such as an input, a select or a dialog, call install with kind shadcn.",
+            "review": "You review a finished Jac web app built with Jac {version} against its requirement, item by item, and build what is missing. "
+                      + "The card lists the numbered items and, under `Done when`, what submit checks."}[phase].replace("{version}", version);
     tools = PHASE_TOOLS[phase];
     changes = [t for t in (CHANGES + PLANS) if t in tools];
     runs = [t for t in RUNS if t in tools];
@@ -27,7 +30,7 @@ def system_text(version: str, phase: str = "task") -> str {
         + "You may make several tool calls in one reply; they run in order. "
         + f"A failed {' or '.join(changes)} stops the reply, and the calls after it are not run. "
         + f"{', '.join(runs)} " + ("each end" if len(runs) > 1 else "ends") + " a reply: no call after it runs.\n"
-        + "Use list and read to see the project files. When a result shows an error, fix that error before anything else. When " + {"plan": "the plan", "tests": "the tests", "task": "the task"}[phase] + " is done, call submit.\n\n"
+        + "Use list and read to see the project files. When a result shows an error, fix that error before anything else. When " + {"plan": "the plan", "tests": "the tests", "task": "the task", "review": "the review"}[phase] + " is done, call submit.\n\n"
         + guide_text_for(version, TUNED) + "\n"
         + skill_list() + "\n\n"
         + (pitfalls_text() + "\n\n" if not TUNED else "")
@@ -114,6 +117,7 @@ walker Session {
     has frozen: bool = False;  # .test.jac files were written in the Tests phase and cannot change
     has before_tests: dict = {};  # Tests session: the tests that existed when it began, name to text
     has retired: list[str] = [];  # Tests session: tests the request drops
+    has items: int = 0;  # Review session: how many numbered requirement items the coverage answer must cover
 
     """Build the messages for the next request. Each reply's calls are grouped; calls that did not
     succeed are folded to one line, except those of the newest reply."""
@@ -202,7 +206,7 @@ walker Session {
             }
         }
         if call["tool"] in ["read", "write"] and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
-        if call["tool"] == "submit" and res["status"] == "ok" and self.tests and self.phase == "task" {
+        if call["tool"] == "submit" and res["status"] == "ok" and self.tests and self.phase in ["task", "review"] {
             st = run_suite(self.project_dir);
             bad = [n for n in self.tests if st["rows"].get(n) != "passed"];
             if bad {
@@ -211,7 +215,19 @@ walker Session {
                         "text": f"failed: {len(bad)} of {len(self.tests)} tests do not pass: {', '.join(bad)}\nfirst failure ({bad[0]}):\n{why}"};
             }
         }
-        if call["tool"] == "submit" and res["status"] == "ok" and self.actions and self.phase == "task" {
+        if call["tool"] == "submit" and res["status"] == "ok" and self.phase == "review" {
+            unused = unused_endpoints(self.project_dir, entry_of(self.project_dir));
+            if unused {
+                return {"status": "failed", "target": "review", "code": "UNUSED", "message": f"no page calls {unused[0]}"[:200],
+                        "text": "failed: these endpoints are never called from a page: " + ", ".join(unused) + ". Call each where the requirement needs it (for example when a user leaves), or remove it."};
+            }
+            probs = coverage_problems(self.project_dir, self.items, str(call["args"].get("coverage", "")));
+            if probs {
+                return {"status": "failed", "target": "review", "code": "COVERAGE", "message": probs[0][:200],
+                        "text": "failed: the coverage list is not complete:\n" + "\n".join(["  " + p for p in probs[:12]])};
+            }
+        }
+        if call["tool"] == "submit" and res["status"] == "ok" and self.actions and self.phase in ["task", "review"] {
             for r in run_actions(self.project_dir, self.port, self.actions) {
                 self.log.event("tool", "harness", {"tool": "browse", "target": r["name"], "status": r["status"], "message": r["message"], "result": r["text"]});
                 if r["status"] != "ok" {

@@ -11,7 +11,9 @@ import from planning { assign_tests, named_in }
 import from commands { run_suite }
 import from browse { run_actions }
 import from admin { takeover, snapshot }
+import from coverage { requirement_items, items_text }
 
+glob CONVENTION_ROW = "the server keeps Jac conventions: a login-only endpoint takes no user name as a parameter, no endpoint returns a node (return a view obj), and the scaffold's ping demo is gone";
 glob MAX_ATTEMPTS = int(os.environ.get("JACH_ATTEMPTS", "2"));  # setting: fresh sessions per task before it counts as stalled
 
 """Files whose text differs between two snapshots."""
@@ -33,6 +35,7 @@ def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], wi
     rows = ["jac check passes on the whole project",
             f"{entry_file} imports every server function the client calls",
             "every public def and walker has a one-sentence description above it"];
+    if os.environ.get("JACH_CONVENTIONS", "1") != "0" { rows.append(CONVENTION_ROW); }
     if bare { rows.append("these have bodies: " + ", ".join(bare)); }
     if t.tests { rows.append("these tests pass (written before the tasks, in .test.jac files, which cannot change): " + ", ".join([f'"{n}"' for n in t.tests])); }
     if earlier_tests { rows.append("the finished tasks' tests still pass: " + ", ".join([f'"{n}"' for n in earlier_tests])); }
@@ -61,6 +64,23 @@ def task_intro(t: Task, requirement: str, done: list[Task], attempts: list[dict]
         s += f"\nEarlier attempt {a['n']}: {a['outcome']} after {a['turns']} replies; files changed: {', '.join(a['changed']) or 'none'}; last result: {a['last']}";
     }
     return s + "\n\n" + done_when(t, bare, entry_file, [a for d in done for a in d.actions], with_actions, [], order);
+}
+
+"""The card of the final review: the requirement as numbered items, and what submit checks."""
+def review_intro(spec: dict, items: list[str], tasks: list[Task], entry_file: str, actions: list[dict]) -> str {
+    rows = ["jac check passes on the whole project",
+            f"{entry_file} imports every server function the client calls",
+            "every public def and walker has a one-sentence description above it"]
+           + ([CONVENTION_ROW] if os.environ.get("JACH_CONVENTIONS", "1") != "0" else [])
+           + ["every test passes",
+              "every endpoint is called from a page",
+              "the coverage list names, for every requirement item above, the file and line that build it (`N. done <file>:<line>`); an item marked `N. missing` fails",
+              "every browser action passes, in order on one fresh copy of the app; the server restarts before the last one"];
+    return (f"App: {spec['goal']}\n\nAll {len(tasks)} tasks are done: " + "; ".join([f"{t.tid} {t.title}" for t in tasks])
+            + "\n\nReview the app against the requirement, item by item. Read the code for each item. Build what is missing or only partly done, "
+            + "fix what does not do what the item says, and remove code nothing uses. Then call submit with the coverage list.\n\nRequirement items:\n"
+            + items_text(items) + "\n\nDone when (submit checks these in order and stops at the first that fails):\n"
+            + "\n".join([f"  {i + 1}. {r}" for (i, r) in enumerate(rows)]));
 }
 
 """The card head of the Plan session. On a change request (spec has `base_goal`) the app exists and its actions already pass."""
@@ -263,5 +283,25 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         }
     }
     left = [t.tid for t in tasks if t.status != "passed"];
+    # Final review (rebuilds, level 7 and up; JACH_REVIEW=0 turns it off): every task can pass while items of the
+    # requirement were never built. One fresh session checks the whole requirement and builds what is missing.
+    if not left and int(spec.get("level", 0)) >= 7 and os.environ.get("JACH_REVIEW", "1") != "0" {
+        items = requirement_items(spec["goal"]);
+        rt = Task(tid="REVIEW", title="Review the app against the requirement", goal="Every requirement item is built.");
+        f +>:Has:+> rt;
+        rt +>:Has:+> Step(kind="task");
+        w = rt spawn Session(server=server, log=log, project_dir=project_dir, sid="REVIEW", phase="review",
+                             intro=review_intro(spec, items, tasks, entry_of(project_dir), spec["actions"]),
+                             actions=(in_order(list(spec["actions"]), order) if opts["feedback"] else []),
+                             tests=[n for t in tasks for n in t.tests], frozen=frozen, items=len(items),
+                             dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
+        turns += w.n;
+        rt.status = "passed" if w.outcome == "passed" else "stalled";
+        log.event("task", "harness", {"task": "REVIEW", "status": rt.status, "items": len(items)});
+        tasks.append(rt);
+        save_tasks(run_dir, tasks);
+        if rt.status == "passed" and opts.get("commit") { opts["commit"]("REVIEW: requirement checked item by item", "Every requirement item is built."); }
+        if rt.status != "passed" { return {"outcome": "stalled:REVIEW", "turns": turns, "tasks": tasks}; }
+    }
     return {"outcome": "passed" if not left else "stalled:" + ",".join(left), "turns": turns, "tasks": tasks};
 }

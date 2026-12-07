@@ -173,7 +173,7 @@ return 'ok';
 }
 
 """Run the steps of one action against a running app."""
-def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
+def run_steps(project_dir: str, base: str, steps: list[list[str]], srv: dict = {}) -> dict {
     done: list[str] = [];
     BROWSER["who"] = "";
     status = "ok";
@@ -214,6 +214,13 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "as" {
             # Switch browsers: `as B` opens or returns to a second user's browser, `as A` (or `as`) back to the first.
             BROWSER["who"] = "" if arg in ("", "A") else "-" + re.sub(r"[^A-Za-z0-9]", "", arg);
+        } elif verb == "restart" {
+            # Stop the server, wait, start it again with the data kept; the browsers stay open, as a user's tab would.
+            if not srv { status = "failed"; message = "restart: no server to restart here"; break; }
+            os.killpg(srv["server"].pid, signal.SIGTERM);
+            time.sleep(float(arg or "2"));
+            srv["server"] = start_server(srv["cmd"], project_dir, srv["port"], srv["logf"]);
+            if not wait_ready(base + srv["ready"]) { status = "failed"; message = "restart: the app did not start again"; break; }
         } elif verb == "open_from" {
             # Open, in this browser, the page another browser is on now (a room link, a share link).
             mine = BROWSER["who"];
@@ -275,6 +282,20 @@ def server_errors(project_dir: str) -> str {
     return "\nserver log:\n" + "\n".join(rows[-5:]) if rows else "";
 }
 
+"""Start the app's server in its own process group, logging to `logf`."""
+def start_server(cmd: list[str], project_dir: str, port: int, logf: any) -> any {
+    return subprocess.Popen(cmd, cwd=project_dir, env={**os.environ, "PORT": str(port)}, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
+}
+
+"""Wait until `url` returns 200, up to 3 minutes."""
+def wait_ready(url: str) -> bool {
+    for i in range(90) {
+        if http_status(url) == 200 { return True; }
+        time.sleep(2);
+    }
+    return False;
+}
+
 """Close the first browser and every other browser the actions switched to with `as`."""
 def close_browsers(project_dir: str, actions: list[dict]) -> None {
     others: list[str] = [""];
@@ -306,14 +327,9 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
     groups = [actions[:-1], actions[-1:]] if len(actions) > 1 else [actions];
     for (gi, group) in enumerate(groups) {
         logf = open(os.path.join(project_dir, ".jach-server.log"), "a");
-        server = subprocess.Popen(cmd, cwd=project_dir, env={**os.environ, "PORT": str(port)}, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
+        srv: dict = {"server": start_server(cmd, project_dir, port, logf), "cmd": cmd, "port": port, "logf": logf, "ready": ready_path};
         try {
-            ready = False;
-            for i in range(90) {
-                if http_status(base + ready_path) == 200 { ready = True; break; }
-                time.sleep(2);
-            }
-            if not ready {
+            if not wait_ready(base + ready_path) {
                 errs = server_errors(project_dir);
                 shutil.rmtree(project_dir, ignore_errors=True);
                 return results + [{"name": a["name"], "status": "failed", "message": f"the app did not start: {ready_path} never returned 200", "text": errs.strip()} for a in group];
@@ -328,7 +344,7 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
                 sh(["jac", "browse", "screenshot", os.path.join(shots, "00-load.png")], project_dir);
             }
             for a in group {
-                r = run_steps(project_dir, base, a["steps"]);
+                r = run_steps(project_dir, base, a["steps"], srv);
                 r["name"] = a["name"];
                 if shots {
                     slug = re.sub(r"[^a-z0-9]+", "-", str(a["name"]).lower()).strip("-");
@@ -342,7 +358,7 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
             }
             close_browsers(project_dir, group);
         } finally {
-            os.killpg(server.pid, signal.SIGTERM);
+            os.killpg(srv["server"].pid, signal.SIGTERM);
             logf.close();
             time.sleep(2);
         }

@@ -234,6 +234,102 @@
    ]
   },
   {
+   "name": "edits after a reload and a long restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "kai"
+    ],
+    [
+     "fill",
+     "Password",
+     "kai-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Create a room"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "type",
+     "first = 1"
+    ],
+    [
+     "wait",
+     "2"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # second"
+    ],
+    [
+     "wait",
+     "2"
+    ],
+    [
+     "restart",
+     "15"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "expect",
+     "first = 1"
+    ],
+    [
+     "expect",
+     "second"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # third"
+    ],
+    [
+     "wait",
+     "2"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "expect",
+     "third"
+    ]
+   ]
+  },
+  {
    "name": "kept after restart",
    "steps": [
     [
