@@ -6,9 +6,10 @@ Rules (decided 2026-12-06):
   Jac-native paragraph from the handoff.
 - actions = only behaviour spec.md itself states, with data that differs from acceptance.md (never shown to the model).
 - acceptance.md stays tester-only; it is graded after the run, outside Jach.
-Usage: python build_specs.py   (writes rebuild-taskboard.json, rebuild-shopfront.json, rebuild-conduit.json next to this file)
+Usage: python build_specs.py   (writes rebuild-<task>.json next to this file for all 20 tasks; the other 17 are in tasks17.py)
 """
 import json, pathlib, re
+from tasks17 import TASKS17
 
 HERE = pathlib.Path(__file__).parent
 SHARED = (HERE / "shared.md").read_text()
@@ -98,10 +99,13 @@ placeholder.""",
         ]),
 }
 
+for task, t in TASKS17.items():
+    TASKS[task] = dict(t, level=7)
+
 # Actions share one browser between server restarts: every action but the last ends logged out, so the next starts clean.
 LOGOUT = {"taskboard": [("click", "Log out")], "shopfront": [("click", "Log out")], "conduit": [("click", "Settings"), ("click", "Log out")]}
 for task, t in TASKS.items():
-    for a in t["actions"][:-1]:
+    for a in (t["actions"][:-1] if task in LOGOUT else []):
         steps = a["steps"]
         if any(st[0] == "click" and st[1] in ("Log in", "Sign in", "Create account") for st in steps) and steps[-1] != ["click", "Log out"]:
             steps += [list(x) for x in LOGOUT[task]]

@@ -1,0 +1,165 @@
+{
+ "id": "rebuild-notegraph",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "NoteGraph",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **NoteGraph**: a notebook of linked Markdown notes with backlinks and a graph view.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `notes.json` is in the project root.\n\n**Data.** `notes.json` has a list `notes`; each has `title`, `tags` (list of strings) and `content`\n(Markdown text). A note links to another by writing its title in double brackets, e.g. `[[Galaxy]]`.\nTitles are unique, ignoring letter case, and a link matches a title ignoring letter case. A link to a\ntitle that no note has is a **missing link**. On first start the app loads this file. There are no\naccounts: everyone shares one notebook. Every change must still be there after the server restarts.\n\n**Layout.** One page in three panels: note list (left), editor (middle), graph and backlinks (right).\nEvery note also has its own URL that opens the page with that note selected.\n\n1. **Note list**: every note by title, A to Z, with the first 40 characters of its text. A search box\n   filters by words in the title or the content; a tag filter shows only notes with that tag.\n   A \"+\" button creates a note named \"Untitled\", \"Untitled 2\", and so on, and opens it.\n2. **Editor**: the title (editable), the tags (add and remove), and the content.\n   - The content has two modes, Edit (plain text) and Preview. Preview renders headings, bold,\n     italic and bullet lists, and shows each link as a chip. A link chip opens its note. A missing\n     link chip looks different (e.g. dashed, grey); clicking it creates a note with that title and\n     opens it.\n   - While editing, typing `[[` opens a picker of note titles that filters as you keep typing;\n     arrow keys and Enter (or a click) insert the chosen `[[Title]]`; Esc closes it.\n   - Changes save on their own within 2 seconds after typing stops. A small marker shows\n     \"Saving…\" or \"Saved\".\n   - A delete button asks for confirmation, then deletes the note. Links to it become missing links.\n3. **Graph**: every note is a circle with its title; a line joins two notes when either links to the\n   other (one line per pair). The layout is force-directed: notes push apart, lines pull together.\n   - Mouse wheel zooms, dragging the background pans, dragging a note moves it (the others react).\n   - Clicking a note opens it. The open note is drawn bigger and in another colour.\n   - Buttons: zoom in, zoom out, and \"Centre on current note\". A button hides or shows the whole\n     right panel; the editor then uses the full width.\n4. **Backlinks**: under the graph, \"Linked from N\" lists every other note that links to the open note\n   (each once), with a short preview; clicking one opens it.\n\n**Rules.**\n- Renaming a note rewrites every link to it in every other note, e.g. renaming \"Moon\" to \"Luna\"\n  turns `[[moon]]` into `[[Luna]]`. Links, backlinks and the graph stay the same.\n- Reject an empty title, or a title that another note already has (ignoring case), with a message;\n  the old title stays.\n- The note list, backlinks and graph update as soon as a change is saved. Another browser sees the\n  change after reloading.\n\n**UI labels.** The list's search box is an input \"Search notes\"; the \"+\" button has the aria-label \"New note\". Each note in the list\nshows its title as a clickable element. Editor: the title is an input \"Note title\", the content a textarea \"Note content\",\nthe mode buttons read \"Edit\" and \"Preview\", and the save marker reads \"Saving…\" or \"Saved\". In Preview, each link chip's text\nis the linked title. In the graph, each note's circle (or its group) has the aria-label \"Graph node <title>\". The backlinks\nheading reads \"Linked from N\". An input's label may be its <label> text, its placeholder or its aria-label.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "notegraph/notes.json"
+ ],
+ "actions": [
+  {
+   "name": "search",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "fill",
+     "Search notes",
+     "plasma"
+    ],
+    [
+     "expect",
+     "Star"
+    ],
+    [
+     "expect_not",
+     "Pluto"
+    ]
+   ]
+  },
+  {
+   "name": "graph and backlinks",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "click",
+     "Graph node Sun"
+    ],
+    [
+     "expect",
+     "Linked from 4"
+    ],
+    [
+     "expect",
+     "Milky Way"
+    ],
+    [
+     "expect",
+     "Earth"
+    ]
+   ]
+  },
+  {
+   "name": "missing link becomes a note",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "click",
+     "Pluto"
+    ],
+    [
+     "click",
+     "Edit"
+    ],
+    [
+     "fill",
+     "Note content",
+     "A dwarf planet, often next to a [[Comet Tail]]."
+    ],
+    [
+     "expect",
+     "Saved"
+    ],
+    [
+     "click",
+     "Preview"
+    ],
+    [
+     "click",
+     "Comet Tail"
+    ],
+    [
+     "expect",
+     "Linked from 1"
+    ],
+    [
+     "expect",
+     "Pluto"
+    ]
+   ]
+  },
+  {
+   "name": "rename rewrites links",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "click",
+     "Mars"
+    ],
+    [
+     "fill",
+     "Note title",
+     "Red Planet"
+    ],
+    [
+     "expect",
+     "Saved"
+    ],
+    [
+     "click",
+     "Solar System"
+    ],
+    [
+     "click",
+     "Preview"
+    ],
+    [
+     "expect",
+     "Red Planet"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "expect",
+     "Red Planet"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "expect",
+     "Red Planet"
+    ],
+    [
+     "expect",
+     "Comet Tail"
+    ],
+    [
+     "expect_not",
+     "Mars"
+    ]
+   ]
+  }
+ ]
+}

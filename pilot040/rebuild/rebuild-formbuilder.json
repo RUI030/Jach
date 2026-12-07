@@ -1,0 +1,192 @@
+{
+ "id": "rebuild-formbuilder",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "FormBuilder",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **FormBuilder**: a form builder with logic jumps, a public step-by-step answer page\nand owner-only results.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `forms.json` is in the project root.\n\n**Accounts.** Sign up and log in with a username and password. Building forms and seeing results\nneeds a login; answering a form never does. On first start the app creates the user in `forms.json`\nwith its form and responses. Everything must still be there after the server restarts.\n\n**Questions.** A form has a title, an active flag and an ordered list of questions. Each question\nhas a title, a required flag and one of 4 types:\n- **Choice**: pick one of 2–8 options (non-empty, no duplicates).\n- **Text**: free text.\n- **Rating**: 1 to 5 stars.\n- **Emoji**: pick one of 2–5 emojis, chosen from 😡 🙁 😐 🙂 😃 😍 👍 👎.\n\n**Logic jumps.** Each question has an ordered list of rules \"if the answer *condition* then go to\n*question X* / *end of form*\". Conditions: \"is answered\" (all types), \"is *option*\" (Choice, Emoji),\n\"is / greater than / less than *n*\" (Rating). After a question is answered, the first matching rule\ndecides the next question; with no match, go to the next question in order. A jump may only go to a\nlater question.\n\n**Pages.**\n1. **My forms**: the user's forms with title, created date, active state and response count; buttons\n   to create, edit, open results, copy the public link and delete (with a confirmation, which also\n   deletes the responses).\n2. **Builder** (create and edit): the form title; a collapsible card per question with type icon,\n   title, required toggle, options (add and remove) and a logic section to add, edit and remove rules;\n   an \"Add question\" button that asks for the type; drag a card by its handle to reorder. A live\n   preview panel beside it shows the form exactly as a respondent will, updates on every keystroke,\n   follows the logic jumps, and has a Restart button. Save rejects, with a message naming the question,\n   an empty title, a bad option list, or a rule that jumps to an earlier question or itself (this can\n   happen after a reorder). Once a form has a response, questions cannot be added, removed or change\n   type, and options cannot change; titles, required flags, order and rules still can.\n3. **Public answer page** (`/f/<form id>`, no login): one question per step with a progress bar,\n   Back and Next; Next reads Submit when the current answer leads to the end of the form. Next is\n   blocked on an empty required question, with a message. Back returns to the question shown before\n   this one (not just the one above it). If an earlier answer changes so the path changes, answers to\n   questions no longer on the path are not saved. After Submit, a \"Thank you\" page. An inactive form\n   shows \"This form is not accepting responses\"; an unknown id shows \"Form not found\".\n4. **Results** (owner only; any other user gets \"not found\"): total responses, an Active toggle, and\n   two tabs. It updates within 5 seconds of a new response, without a reload.\n   - **Summary**: per question, a bar chart for Choice, Rating and Emoji with one bar per option\n     (including options with 0) and a hover tooltip with the count; Rating also shows the average with\n     one decimal; Text lists the non-empty answers with their dates.\n   - **Individual**: \"Response 1 of N\" (oldest first) with previous/next; every question with its\n     answer, or \"—\" if it has none.\n\n**UI labels.** Log in: inputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\". Sign up: inputs \"Username\" and \"Password\", button \"Create account\"; the sign-up page is at /signup and the login page at /login. A \"Log out\" button is on every logged-in page. My forms: \"New form\"; each form has links \"Edit\", \"Results\" and \"Open public link\" (which opens /f/<form id> in the same tab). Builder: input \"Form title\";\n\"Add question\" then a type button (\"Choice\", \"Text\", \"Rating\", \"Emoji\"); each question card has an input \"Question title\";\na \"Save\" button. Answer page: buttons \"Back\" and \"Next\" (\"Submit\" on the last step). Results: the total reads \"N responses\";\ntabs \"Summary\" and \"Individual\"; Individual reads \"Response K of N\" with \"Previous\" and \"Next\". An input's label may be its <label> text, its placeholder or its aria-label.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "formbuilder/forms.json"
+ ],
+ "actions": [
+  {
+   "name": "results of the seeded form",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "owner"
+    ],
+    [
+     "fill",
+     "Password",
+     "owner-pass-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "expect",
+     "Customer Experience Survey"
+    ],
+    [
+     "click",
+     "Results"
+    ],
+    [
+     "expect",
+     "6 responses"
+    ],
+    [
+     "click",
+     "Individual"
+    ],
+    [
+     "expect",
+     "Response 1 of 6"
+    ]
+   ]
+  },
+  {
+   "name": "public answer page",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "owner"
+    ],
+    [
+     "fill",
+     "Password",
+     "owner-pass-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Open public link"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "open_from",
+     "A"
+    ],
+    [
+     "expect",
+     "Which plan are you on?"
+    ],
+    [
+     "click",
+     "Next"
+    ],
+    [
+     "expect",
+     "Which plan are you on?"
+    ]
+   ]
+  },
+  {
+   "name": "build a form",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "owner"
+    ],
+    [
+     "fill",
+     "Password",
+     "owner-pass-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "New form"
+    ],
+    [
+     "fill",
+     "Form title",
+     "Lunch poll"
+    ],
+    [
+     "click",
+     "Add question"
+    ],
+    [
+     "click",
+     "Text"
+    ],
+    [
+     "fill",
+     "Question title",
+     "Favourite dish?"
+    ],
+    [
+     "click",
+     "Save"
+    ],
+    [
+     "click",
+     "My forms"
+    ],
+    [
+     "expect",
+     "Lunch poll"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "owner"
+    ],
+    [
+     "fill",
+     "Password",
+     "owner-pass-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "expect",
+     "Lunch poll"
+    ],
+    [
+     "expect",
+     "Customer Experience Survey"
+    ]
+   ]
+  }
+ ]
+}

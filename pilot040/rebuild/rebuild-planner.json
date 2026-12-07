@@ -1,0 +1,176 @@
+{
+ "id": "rebuild-planner",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "Planner",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **Planner**: a calendar planner with a task inbox, drag-and-drop, quick-add and\nauto-scheduling.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `planner.json` is in the project root.\n\n**Accounts.** Sign up and log in with a username and password. Every page except login and sign-up\nneeds a logged-in user; each user sees and changes only their own tasks and settings. On first start\nthe app creates the user in `planner.json` with its `settings` and `tasks`. Everything must still be\nthere after the server restarts. All times are wall-clock times: a task saved at 10:00 shows at 10:00.\n\n**Tasks.** A task has a title, a duration in minutes (5 to 1440), a priority p1 (highest) to p4\n(default p4), an optional due date, an optional one-word tag, an optional start (date and time) and a\ndone flag. A task with a start is on the calendar; without one it is in the inbox.\n\n**Layout.**\n1. **Inbox** (left panel): unscheduled, not-done tasks sorted by priority, then due date (none last),\n   then title. Each row: checkbox (marks done), title, tag chip, due date, duration. A \"show done\"\n   toggle lists done tasks struck through. A quick-add box sits on top.\n2. **Calendar** (main area): Day, Week and Month tabs; previous / Today / next buttons; a date picker\n   to jump to any date. Weeks start on Monday. The header names the range, e.g. \"Mar 1 – 7, 2027\".\n   - Day and Week: a time grid for the whole day, scrolled to the working-hours start; each task is a\n     block from its start to its end, coloured by priority, showing title and times. Two overlapping\n     tasks sit side by side and both are marked as a conflict (red outline).\n   - Month: each day shows its first 3 tasks by start time and \"+N more\"; clicking that opens the Day.\n3. **Settings**: working-hours start and end (on :00 or :30) and working days (default Mon–Fri,\n   09:00–17:00).\n\n**Operations.**\n- Click a task (calendar or inbox) to open an edit dialog with every field, plus Delete (with a\n  confirmation). Done tasks are grey on the calendar and cannot be dragged.\n- Drag a calendar block to another time or day (snaps to 15 minutes); drag an inbox task onto a grid\n  slot to schedule it there; drag a calendar block onto the inbox to unschedule it. Every move is saved.\n- **Quick-add** grammar. Split the text on spaces; each word is checked in this order:\n  `@word` → tag; `p1`–`p4` → priority; `today`, `tomorrow`, a weekday name (`mon`…`sun` or\n  `monday`…`sunday`, meaning the next such day after today) or `YYYY-MM-DD` → day; a time (`9am`,\n  `12pm`, `9:30am`, `14:00`) → time; a duration (`45m`, `2h`, `1h30m`) → duration. Every other word\n  stays in the title, in order. With a time, the task is scheduled at day + time (day defaults to\n  today). Without a time, the day becomes the due date and the task goes to the inbox. Default duration\n  is 30 minutes. An empty title is rejected with a message. Example: \"Lunch tomorrow 12pm 1h\".\n- **Auto-schedule** button: asks for a \"start from\" date (default today; earlier dates are rejected)\n  and places every inbox task that is not done, using this rule:\n  1. Order: priority (p1 first), then due date (none last), then creation order.\n  2. For each task, try working days from the start date onward, up to 28 days. On each day try start\n     times on :00 and :30 from the working-hours start (or, on today, the next :00 or :30 after now).\n     Take the first start where the whole task ends by the working-hours end and does not overlap any\n     scheduled task, including ones placed earlier in this run. Touching (one ends 12:30, the next\n     starts 12:30) is not an overlap.\n  3. Tasks already on the calendar are never moved. A task that fits nowhere stays in the inbox, and\n     the result message names it.\n  The result message says how many tasks were placed.\n\n**UI labels.** Log in: inputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\". Sign up: inputs \"Username\" and \"Password\", button \"Create account\"; the sign-up page is at /signup and the login page at /login. A \"Log out\" button is on every logged-in page. Inbox: the quick-add box is an input \"Quick add\" (Enter adds); each inbox task shows its title. Calendar: tabs\n\"Day\", \"Week\", \"Month\"; buttons \"Previous\", \"Today\", \"Next\"; the date picker is an input \"Go to date\" (YYYY-MM-DD). In Day and\nWeek, each 15-minute slot of the grid has the aria-label \"slot YYYY-MM-DD HH:MM\" and each task block shows its title and its\ntimes as \"HH:MM–HH:MM\". The inbox panel has the aria-label \"Inbox\". An input's label may be its <label> text, its placeholder or its aria-label.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "planner/planner.json"
+ ],
+ "actions": [
+  {
+   "name": "quick add to inbox",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "demo"
+    ],
+    [
+     "fill",
+     "Password",
+     "demo-pass-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "fill",
+     "Quick add",
+     "Buy stamps p1 @errand 20m"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect",
+     "Buy stamps"
+    ],
+    [
+     "expect",
+     "errand"
+    ],
+    [
+     "fill",
+     "Quick add",
+     "p2 @x"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect_not",
+     "@x"
+    ]
+   ]
+  },
+  {
+   "name": "drag inbox task onto the calendar",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "demo"
+    ],
+    [
+     "fill",
+     "Password",
+     "demo-pass-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Week"
+    ],
+    [
+     "fill",
+     "Go to date",
+     "2027-03-10"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "drag",
+     "Buy stamps",
+     "slot 2027-03-10 14:00"
+    ],
+    [
+     "expect",
+     "14:00–14:20"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "click",
+     "Week"
+    ],
+    [
+     "fill",
+     "Go to date",
+     "2027-03-10"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect",
+     "14:00–14:20"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "demo"
+    ],
+    [
+     "fill",
+     "Password",
+     "demo-pass-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Day"
+    ],
+    [
+     "fill",
+     "Go to date",
+     "2027-03-10"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect",
+     "Buy stamps"
+    ],
+    [
+     "expect",
+     "14:00–14:20"
+    ]
+   ]
+  }
+ ]
+}

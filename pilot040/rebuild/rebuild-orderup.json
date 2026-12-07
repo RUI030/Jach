@@ -1,0 +1,267 @@
+{
+ "id": "rebuild-orderup",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "OrderUp",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **OrderUp**: restaurants take table orders on their own menu, and the kitchen works\nthem on a live board while customers watch their order's progress.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI.\n\n**Roles.** Four kinds of people use the app:\n- **Moderator**: runs the platform. On first start the app creates one moderator account:\n  email `mod@orderup.example`, password `Mod-pass-123!`.\n- **Admin**: owns one restaurant. Admins can only register through an invite link from the moderator.\n- **Staff**: kitchen workers added by their restaurant's admin.\n- **Customer**: anonymous, no account. Orders from a table link.\n\nAdmins and staff only ever see their own restaurant's menu, tables, staff and orders. Pages a role may\nnot use redirect it to its own home page, and the server rejects those requests too. Logged-out users\nopening any staff page go to the login page.\n\n**Pages.**\n1. **Login** (email and password) for moderator, admins and staff. Wrong password shows an error.\n2. **Moderator home**: a button that creates a single-use invite link, a list of invites (used or not),\n   and a list of restaurants with their admin's email and number of orders.\n3. **Register** (opened from an invite link): owner name, email, password, restaurant name. The password\n   needs at least 8 characters with an uppercase letter, a lowercase letter, a digit and a symbol.\n   A used or unknown invite shows \"This invite is not valid\" and no form.\n4. **Kitchen board** (admin and staff; staff's only page): three columns, Pending, Preparing and Ready.\n   Each card shows the order number, table, minutes since it was placed, items with quantities and the\n   total. Buttons: Pending → **Start preparing** or **Cancel**; Preparing → **Mark ready**;\n   Ready → **Clear** (removes the card; the order is kept for analytics). New orders and every status\n   change appear on every open board of that restaurant within 2 seconds, without reloading.\n   A switch turns **Accepting orders** on or off (admin only).\n5. **Dashboard** (admin): revenue (sum of totals of Ready and Cleared orders), completed orders (Ready\n   plus Cleared), average order value (revenue / completed orders), active orders (Pending plus\n   Preparing), a table of the 10 newest orders with number, table, status and total, and the top 5 items\n   by quantity ordered over all orders that are not cancelled.\n6. **Menu** (admin): items with name, category, price, description and an **Available** switch.\n   Add, edit and delete items; search by name; filter by category.\n7. **Staff** (admin): add staff with name, email and temporary password; list staff; deactivate a staff\n   member (they can no longer log in) and reactivate them.\n8. **Tables** (admin): add a table with a label such as \"Table 4\". The app gives each table a random\n   code of 6 letters or digits and shows its customer link `/t/<code>`. Delete a table; its link then\n   shows \"This table link is not valid\".\n9. **Customer menu** (`/t/<code>`, anonymous): restaurant name, table label, the available items grouped\n   by category with category filter buttons, and a cart with quantity +/−, remove, and total.\n   **Send order** places it and opens the tracking page.\n10. **Tracking page** (anonymous, its link is unique to the order and hard to guess): order number,\n    items, total and a three-step progress: Received, Being prepared, Ready. Cancelled orders say\n    \"Cancelled\". The page updates within 2 seconds of a status change, without reloading.\n\n**Rules.**\n- Order numbers start at 1 in each restaurant. Orders start as Pending.\n- The server computes prices and totals from the menu; it never trusts prices sent by the browser.\n- Sending an order fails with a clear message when the restaurant is not accepting orders, when the cart\n  is empty, or when an item is no longer available (name the item).\n- Only these status moves are allowed: Pending → Preparing, Pending → Cancelled, Preparing → Ready,\n  Ready → Cleared. Anything else is rejected by the server.\n- Everything must still be there after the server restarts.\n\n**UI labels.** Login: inputs \"Email\" and \"Password\", button \"Log in\". Moderator home: a \"Create invite\" button; each unused invite\nin the list has a link \"Register with this invite\". Register: inputs \"Owner name\", \"Email\", \"Password\", \"Restaurant name\" and a\n\"Register\" button; after registering the admin is logged in. The admin's nav links read \"Kitchen\", \"Dashboard\", \"Menu\", \"Staff\",\n\"Tables\" and \"Log out\". Menu: \"Add item\" opens inputs \"Name\", \"Category\", \"Price\", \"Description\" and a \"Save item\" button.\nTables: input \"Table label\", button \"Add table\"; each table shows a link \"Open customer menu\" to /t/<code>. Customer menu: each\nitem has an \"Add\" button; the cart's button is \"Send order\". Kitchen cards have buttons \"Start preparing\", \"Cancel\", \"Mark ready\"\nand \"Clear\". An input's label may be its <label> text, its placeholder or its aria-label.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [],
+ "actions": [
+  {
+   "name": "invite to live order",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Email",
+     "mod@orderup.example"
+    ],
+    [
+     "fill",
+     "Password",
+     "Mod-pass-123!"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Create invite"
+    ],
+    [
+     "click",
+     "Register with this invite"
+    ],
+    [
+     "fill",
+     "Owner name",
+     "Ines Duarte"
+    ],
+    [
+     "fill",
+     "Email",
+     "ines@tasca.test"
+    ],
+    [
+     "fill",
+     "Password",
+     "Tasca-pass-9!"
+    ],
+    [
+     "fill",
+     "Restaurant name",
+     "Tasca Ines"
+    ],
+    [
+     "click",
+     "Register"
+    ],
+    [
+     "click",
+     "Menu"
+    ],
+    [
+     "click",
+     "Add item"
+    ],
+    [
+     "fill",
+     "Name",
+     "Caldo verde"
+    ],
+    [
+     "fill",
+     "Category",
+     "Soups"
+    ],
+    [
+     "fill",
+     "Price",
+     "6.50"
+    ],
+    [
+     "click",
+     "Save item"
+    ],
+    [
+     "expect",
+     "Caldo verde"
+    ],
+    [
+     "click",
+     "Tables"
+    ],
+    [
+     "fill",
+     "Table label",
+     "Table 9"
+    ],
+    [
+     "click",
+     "Add table"
+    ],
+    [
+     "expect",
+     "Table 9"
+    ],
+    [
+     "click",
+     "Open customer menu"
+    ],
+    [
+     "expect",
+     "Tasca Ines"
+    ],
+    [
+     "click",
+     "Add"
+    ],
+    [
+     "click",
+     "Add"
+    ],
+    [
+     "expect",
+     "13.00"
+    ],
+    [
+     "click",
+     "Send order"
+    ],
+    [
+     "expect",
+     "Received"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Email",
+     "ines@tasca.test"
+    ],
+    [
+     "fill",
+     "Password",
+     "Tasca-pass-9!"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Kitchen"
+    ],
+    [
+     "expect",
+     "Table 9"
+    ],
+    [
+     "click",
+     "Start preparing"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "Being prepared"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "click",
+     "Mark ready"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "Ready"
+    ]
+   ]
+  },
+  {
+   "name": "wrong password",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Email",
+     "ines@tasca.test"
+    ],
+    [
+     "fill",
+     "Password",
+     "not-the-pass"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "expect_not",
+     "Kitchen"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Email",
+     "ines@tasca.test"
+    ],
+    [
+     "fill",
+     "Password",
+     "Tasca-pass-9!"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Dashboard"
+    ],
+    [
+     "expect",
+     "13.00"
+    ],
+    [
+     "click",
+     "Menu"
+    ],
+    [
+     "expect",
+     "Caldo verde"
+    ]
+   ]
+  }
+ ]
+}

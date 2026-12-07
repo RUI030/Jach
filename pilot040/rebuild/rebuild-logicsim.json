@@ -1,0 +1,237 @@
+{
+ "id": "rebuild-logicsim",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "LogicSim",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **LogicSim**: an editor and live simulator for digital logic circuits.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI.\n\n**Accounts.** Sign up and log in with a username and password. Each user's circuits are private:\nnobody else can list, open or change them, even with the URL. Every saved circuit must still be\nthere after the server restarts.\n\n**Parts.** Each part has a label (editable, shown next to it) and ports: inputs on the left,\noutputs on the right. An input with no wire reads 0.\n- **Switch**: one output; clicking it in Run mode flips it between 0 and 1.\n- **Button**: one output; 1 only while the mouse is held down on it in Run mode.\n- **Clock**: one output that flips every half period; the period is set in ms (default 1000).\n- **LED**: one input; lit when the input is 1.\n- **AND**, **OR**, **XOR**: 2 to 4 inputs (default 2, set per gate), one output. XOR gives 1 when\n  an odd number of its inputs are 1.\n- **NOT**: one input, one output.\n- **7-segment display**: four inputs with weights 1, 2, 4, 8; shows their sum as one hex digit\n  `0`–`9`, `A`, `b`, `C`, `d`, `E`, `F`.\n\n**Pages.**\n1. **Log in / Sign up.** Every other page needs a login.\n2. **My circuits**: a list of the user's circuits with name and last change time. Create, open,\n   rename, duplicate and delete (with confirmation).\n3. **Editor** for one circuit, with its name at the top:\n   - A palette of the 9 parts; drag a part onto the canvas to add it. Parts snap to a grid.\n   - Drag parts to move them. Click to select; Delete removes the selection. Deleting a part also\n     deletes its wires. Settings (label, input count, clock period) open with a double click.\n   - Draw a wire by dragging from one port to another, in either direction. A wire always joins one\n     output to one input. An output can feed many inputs; an input takes at most one wire. Refuse\n     output-to-output and input-to-input. A wire can be selected and deleted.\n   - Mouse wheel zooms; dragging the empty canvas pans; a \"Fit\" button shows the whole circuit.\n   - Changes save on their own; a marker shows \"Saved\". Reloading shows the same circuit.\n   - **Run / Stop.** In Run mode the circuit is locked (no adding, moving, wiring or deleting) and\n     values update live: a wire carrying 1 is bright, a wire carrying 0 is dark, LEDs light, the\n     display shows its digit, and each gate shows its output. Stop returns to editing; switches keep\n     their positions, every other value goes back to 0.\n   - Signals propagate until nothing changes. Wires may form loops. If a change has not settled\n     after 1000 gate updates (e.g. a NOT whose output feeds its own input), stop the run and show\n     \"Circuit is unstable\".\n   - **Truth table**: lists every combination of the Switch values (by label, at most 6 switches)\n     and, for each, the value of every LED (by label) once the circuit settles. Rows run from all 0\n     to all 1, counting in binary with the first switch (by label, A to Z) as the most significant\n     bit. Clocks and buttons count as 0.\n   - **Export** downloads the circuit as a file; **Import** on My circuits loads such a file as a\n     new circuit.\n\n**UI labels.** Log in: inputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\". Sign up: inputs \"Username\" and \"Password\", button \"Create account\"; the sign-up page is at /signup and the login page at /login. A \"Log out\" button is on every logged-in page. My circuits: \"New circuit\" opens an input \"Circuit name\" and a \"Create\" button; each circuit's name is a link to\nits editor. Editor: the palette entries read \"Switch\", \"Button\", \"Clock\", \"LED\", \"AND\", \"OR\", \"XOR\", \"NOT\" and \"7-segment\";\nthe drawing area has the aria-label \"Circuit canvas\". A new part's label is its kind and a number, e.g. \"Switch 1\",\n\"Switch 2\", \"AND 1\", \"LED 1\", and the part has that label as its aria-label. Each port has the aria-label \"<part label> out\"\nfor an output and \"<part label> in 1\", \"<part label> in 2\", … for inputs (\"LED 1 in\" for a part with one input). The buttons\nread \"Run\", \"Stop\", \"Fit\" and \"Truth table\". In Run mode each LED shows its label and \"on\" or \"off\", e.g. \"LED 1 on\". An input's label may be its <label> text, its placeholder or its aria-label.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [],
+ "actions": [
+  {
+   "name": "wire an AND gate and run it",
+   "steps": [
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "ivo"
+    ],
+    [
+     "fill",
+     "Password",
+     "ivo-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "click",
+     "New circuit"
+    ],
+    [
+     "fill",
+     "Circuit name",
+     "Gate check"
+    ],
+    [
+     "click",
+     "Create"
+    ],
+    [
+     "click",
+     "Gate check"
+    ],
+    [
+     "drag",
+     "Switch",
+     "Circuit canvas @ 0.15,0.3"
+    ],
+    [
+     "drag",
+     "Switch",
+     "Circuit canvas @ 0.15,0.7"
+    ],
+    [
+     "drag",
+     "AND",
+     "Circuit canvas @ 0.5,0.5"
+    ],
+    [
+     "drag",
+     "LED",
+     "Circuit canvas @ 0.85,0.5"
+    ],
+    [
+     "drag",
+     "Switch 1 out",
+     "AND 1 in 1"
+    ],
+    [
+     "drag",
+     "Switch 2 out",
+     "AND 1 in 2"
+    ],
+    [
+     "drag",
+     "AND 1 out",
+     "LED 1 in"
+    ],
+    [
+     "expect",
+     "Saved"
+    ],
+    [
+     "click",
+     "Run"
+    ],
+    [
+     "expect",
+     "LED 1 off"
+    ],
+    [
+     "click",
+     "Switch 1"
+    ],
+    [
+     "expect",
+     "LED 1 off"
+    ],
+    [
+     "click",
+     "Switch 2"
+    ],
+    [
+     "expect",
+     "LED 1 on"
+    ],
+    [
+     "click",
+     "Stop"
+    ]
+   ]
+  },
+  {
+   "name": "output to output is refused",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "ivo"
+    ],
+    [
+     "fill",
+     "Password",
+     "ivo-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Gate check"
+    ],
+    [
+     "drag",
+     "Switch 1 out",
+     "Switch 2 out"
+    ],
+    [
+     "click",
+     "Run"
+    ],
+    [
+     "click",
+     "Switch 1"
+    ],
+    [
+     "expect",
+     "LED 1 off"
+    ]
+   ]
+  },
+  {
+   "name": "private circuits",
+   "steps": [
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "una"
+    ],
+    [
+     "fill",
+     "Password",
+     "una-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "expect_not",
+     "Gate check"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "ivo"
+    ],
+    [
+     "fill",
+     "Password",
+     "ivo-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Gate check"
+    ],
+    [
+     "click",
+     "Run"
+    ],
+    [
+     "expect",
+     "LED 1"
+    ],
+    [
+     "click",
+     "Switch 1"
+    ],
+    [
+     "click",
+     "Switch 2"
+    ],
+    [
+     "expect",
+     "LED 1 on"
+    ]
+   ]
+  }
+ ]
+}

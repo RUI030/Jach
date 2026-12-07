@@ -273,6 +273,18 @@ def server_errors(project_dir: str) -> str {
     return "\nserver log:\n" + "\n".join(rows[-5:]) if rows else "";
 }
 
+"""Close the first browser and every other browser the actions switched to with `as`."""
+def close_browsers(project_dir: str, actions: list[dict]) -> None {
+    others: list[str] = [""];
+    for a in actions {
+        for st in a["steps"] {
+            if str(st[0]) == "as" and len(list(st)) > 1 and str(st[1]) not in ("", "A") { others.append("-" + re.sub(r"[^A-Za-z0-9]", "", str(st[1]))); }
+        }
+    }
+    for who in set(others) { BROWSER["who"] = who; sh(["jac", "browse", "close"], project_dir); }
+    BROWSER["who"] = "";
+}
+
 """Start the app once, run every action, stop the app."""
 def run_actions(project_dir: str, port: int, actions: list[dict], start: list[str] = []) -> list[dict] {
     with test_lock() { return run_actions_unlocked(project_dir, port, actions, start); }
@@ -323,16 +335,10 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
                 if gi == 1 and r["status"] != "ok" { r["message"] = "after a server restart: " + r["message"]; }
                 if r["status"] != "ok" { r["text"] += server_errors(project_dir); }
                 results.append(r);
+                # Every action starts with fresh browsers: no login, cookie or storage left over from the one before.
+                close_browsers(project_dir, [a]);
             }
-            sh(["jac", "browse", "close"], project_dir);
-            others: list[str] = [];
-            for a in group {
-                for st in a["steps"] {
-                    if str(st[0]) == "as" and len(list(st)) > 1 and str(st[1]) not in ("", "A") { others.append("-" + re.sub(r"[^A-Za-z0-9]", "", str(st[1]))); }
-                }
-            }
-            for who in set(others) { BROWSER["who"] = who; sh(["jac", "browse", "close"], project_dir); }
-            BROWSER["who"] = "";
+            close_browsers(project_dir, group);
         } finally {
             os.killpg(server.pid, signal.SIGTERM);
             logf.close();
