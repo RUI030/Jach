@@ -194,6 +194,7 @@ def first_error(project_dir: str, target: str, warn_in: list[str] | None = None)
     e = found[0];
     text = f"check failed: {e['code']} {e['message']}\nin {e['path']}:\n" + excerpt(project_dir, e["path"], e["line"]);
     if e["code"] in ERROR_NOTES { text = text.strip() + "\nnote: " + ERROR_NOTES[e["code"]]; }
+    if e["code"] == "E0001" and "Expected 'in', got ','" in e["message"] { text = text.strip() + "\nnote: Jac unpacks loop variables in parentheses: `for (i, item) in enumerate(items) {`."; }
     full = os.path.join(project_dir, e["path"]);
     if e["code"] == "E0002" and re.search(r"(Missing|Unexpected) '[\]})]'", e["message"]) and os.path.isfile(full) {
         hint = bracket_hint(open(full).read());
@@ -252,7 +253,9 @@ def outline(path: str) -> str {
 
 """Description rule (decision 0016): every top-level declaration in the given files says what it does, without an input/output list."""
 def descriptions(project_dir: str, files: list[str]) -> dict {
-    pat = r'^(?:"""((?:(?!""").)*)"""[ \t]*\n)?((?:async\s+)?(?:def|walker):pub\s+(\w+)[^{;=\n]*)';
+    # Decorators (`@restspec(...)`) sit between the description and the declaration: Jac refuses a docstring after them
+    # (Opus's WebSocket walker stalled LiveBoard's plan on this, 2026-12-07).
+    pat = r'^(?:"""((?:(?!""").)*)"""[ \t]*\n)?(?:[ \t]*@[^\n]*\n)*((?:async\s+)?(?:def|walker):pub\s+(\w+)[^{;=\n]*)';
     for rel in files {
         if not rel.endswith(".jac") or not os.path.isfile(os.path.join(project_dir, rel)) { continue; }
         src = open(os.path.join(project_dir, rel)).read();
@@ -267,7 +270,7 @@ def descriptions(project_dir: str, files: list[str]) -> dict {
             elif re.sub(r"[\W_]", "", doc).lower() == re.sub(r"[\W_]", "", m.group(3)).lower() { problem = f"the description of `{sig}` in {rel} only repeats its name"; }
         }
         if problem {
-            text = f"check failed: DESCRIPTION {problem}.\n" + 'Put one sentence above it saying what it does, like:\n"""Store a new task and return it."""';
+            text = f"check failed: DESCRIPTION {problem}.\n" + 'Put one sentence above it (above its decorators, if it has any) saying what it does, like:\n"""Store a new task and return it."""';
             return {"clean": False, "text": text, "code": "DESCRIPTION", "message": problem[:120]};
         }
     }
