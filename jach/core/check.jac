@@ -94,6 +94,7 @@ def excerpt(project_dir: str, path: str, lno: int) -> str {
 }
 
 glob PAIRS: dict = {"}": "{", "]": "[", ")": "("};
+glob BLOCK_START: str = r"^\s*(?:\}\s*)?(?:async\s+)?(?:if|elif|else|for|while|try|except|finally|with|match|case|switch|def|can|walker|node|edge|obj|class|enum|impl|test)\b[^\n]*\{\s*$";
 glob TOP_DECL: str = r"^(?:async\s+)?(?:def|walker|node|edge|obj|class|enum|impl|glob|test|import|cl\s|sv\s|na\s)\b";
 
 """The code with strings and comments blanked out (newlines kept), so brackets inside them are not counted.
@@ -115,7 +116,13 @@ def code_only(src: str) -> str {
             j = src.find(src[i:i + 3], i + 3);
             j = n if j < 0 else j + 3;
         } elif c == '"' or c == "'" {
-            while j < n and src[j] != c and src[j] != "\n" { j += 2 if src[j] == "\\" else 1; }
+            # An f-string may run onto the next line while one of its `{...}` parts is open.
+            fstr = i > 0 and src[i - 1] in "fF";
+            depth = 0;
+            while j < n and (src[j] != c or depth > 0) and (src[j] != "\n" or depth > 0) {
+                if fstr and src[j] == "{" { depth += 1; } elif fstr and src[j] == "}" and depth > 0 { depth -= 1; }
+                j += 2 if src[j] == "\\" else 1;
+            }
             if j < n and src[j] == c { j += 1; }
         } else {
             out.append(c);
@@ -143,6 +150,17 @@ def bracket_hint(src: str) -> str {
     orig = src.split("\n");
     stack: list[tuple[str, int]] = [];
     for (k, ln) in enumerate(code) {
+        # A line indented no deeper than an open `{` block's own line, and not closing it, is where its `}` is missing:
+        # models drop the closers at the end of nested blocks (Sol's MoneyTrack T08 lost 5 that way).
+        body = ln.strip();
+        # Only blocks whose line starts a statement (`if x {`, `for ...`, `def ...`), not a JSX `{` expression or the
+        # `{` at the end of a condition continued from the line before.
+        if body and stack and stack[-1][0] == "{" and not body.startswith(("}", ")", "]")) and re.match(BLOCK_START, code[stack[-1][1]]) {
+            at = stack[-1][1];
+            if len(ln) - len(ln.lstrip()) <= len(code[at]) - len(code[at].lstrip()) {
+                return f"line {k + 1} (`{orig[k].strip()[:90]}`) is indented like line {at + 1} (`{orig[at].strip()[:90]}`), but that block is not closed yet: a `}` is probably missing just before line {k + 1}.";
+            }
+        }
         if stack and re.match(TOP_DECL, ln) {
             opened = "; ".join([f"line {at + 1} `{orig[at].strip()[:80]}`" for (ch, at) in stack[-4:]]);
             return f"line {k + 1} starts a new declaration (`{orig[k].strip()[:90]}`) while {len(stack)} bracket(s) are still open: {opened}. Close the one that ends too early before line {k + 1}.";
