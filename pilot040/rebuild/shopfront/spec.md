@@ -5,7 +5,7 @@ order history and an admin area. There is no payment step.
 
 **Data.** `shopfront.json` has an `admin` account (`name`, `email`, `password` in plain text: store it
 hashed) and a list of `products`, each with `id`, `name`, `description`, `price`, `category`, `stock`
-and `image_url` (may be empty: show a placeholder). On first start the app loads this file.
+and `image_url` (may be empty: show a placeholder). The admin account in the file (`admin`, logging in by email) already exists: the test setup signs it up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The products are loaded once, the first time the app needs them.
 Everything must still be there after the server restarts.
 
 **Accounts.** Customers sign up with name, email and password (emails are unique) and log in. Guests

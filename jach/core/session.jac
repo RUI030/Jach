@@ -299,7 +299,9 @@ walker Session {
             }
             if error {
                 mid = f"m{self.n}" if not calls else f"m{self.n}.{len(calls) + 1}";
-                text = f"refused: {error}. Reply with tool calls." if not calls else f"refused: {error}; the calls before it ran, the calls after it did not.";
+                text = (f"refused: {error}. Every reply must make at least one tool call; nobody reads plain text or will paste files. "
+                    + "To see the project, call `list` or `read` (or `search`): the harness runs the call and shows its result in the next turn. "
+                    + "If the work is already done, call `submit`.") if not calls else f"refused: {error}; the calls before it ran, the calls after it did not.";
                 t = {"mid": mid, "reply": self.n, "call": False, "tool": "(no call)", "args": {}, "raw": out["text"],
                      "target": "", "status": "refused", "code": "malformed", "message": error, "result": text};
                 self.turns.append(t);

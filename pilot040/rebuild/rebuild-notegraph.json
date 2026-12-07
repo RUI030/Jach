@@ -9,6 +9,7 @@
  "seed_files": [
   "notegraph/notes.json"
  ],
+ "accounts": [],
  "actions": [
   {
    "name": "search",

@@ -14,7 +14,7 @@ import time;
 import shutil;
 import subprocess;
 import from log { RunLog }
-import from browse { run_actions }
+import from browse { run_actions, ACCOUNTS }
 import from admin { takeover }
 import from check { jac_version, project_files, test_blocks }
 import from commands { run_suite }
@@ -101,6 +101,8 @@ with entry {
         if gproj { commit(project_dir, "Scaffold: jac create and the jach template", run_id, os.environ.get("JACH_MODEL_SERVER", "")); }
     }
     if not resume { with open(os.path.join(run_dir, "spec.json"), "w") as f { f.write(json.dumps(spec, indent=1)); } }
+    # Seed accounts the test setup signs up before every browser check (browse.ACCOUNTS); filled in place, it is a shared list.
+    ACCOUNTS.extend(spec.get("accounts", []));
     server = os.environ.get("JACH_MODEL_SERVER", "http://127.0.0.1:8791");
     port = int(os.environ.get("JACH_PORT", "8795"));
     admin = os.environ.get("JACH_ADMIN", "");

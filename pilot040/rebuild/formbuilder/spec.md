@@ -4,8 +4,7 @@ and owner-only results.
 **Stack.** {STACK} `forms.json` is in the project root.
 
 **Accounts.** Sign up and log in with a username and password. Building forms and seeing results
-needs a login; answering a form never does. On first start the app creates the user in `forms.json`
-with its form and responses. Everything must still be there after the server restarts.
+needs a login; answering a form never does. The account in `forms.json` (`user`) already exists: the test setup signs it up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The first time that user logs in, they get the file's form and its responses. Everything must still be there after the server restarts.
 
 **Questions.** A form has a title, an active flag and an ordered list of questions. Each question
 has a title, a required flag and one of 4 types:

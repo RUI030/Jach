@@ -7,8 +7,7 @@ finder and family events.
 several families, each with a role: **owner** (everything, including members and roles), **editor**
 (add, edit and delete people, links and events) or **viewer** (read only). Whoever creates a family
 is its owner. Non-members cannot see a family at all, even with a URL, and the server must refuse
-changes a role does not allow. On first start the app creates the user and the family in
-`family.json` (people, parent links, spouse links, events), with that user as owner. Everything must
+changes a role does not allow. The owner account in `family.json` (`owner`) already exists: the test setup signs it up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The first time the owner logs in, the app creates the family from `family.json` (people, parent links, spouse links, events), with that user as owner. Everything must
 still be there after the server restarts; other members see changes after reloading.
 
 **Data.** A person has first name, last name, gender (male or female), birth date (optional), death

@@ -7,7 +7,7 @@ import shutil;
 import subprocess;
 import hashlib;
 import json;
-import from urllib.request { urlopen }
+import from urllib.request { urlopen, Request }
 import from testlock { test_lock }
 
 """Run a command in `cwd`. A `jac browse` call gets its own browser session per app copy, so runs in parallel do not share a browser."""
@@ -290,6 +290,29 @@ def server_errors(project_dir: str) -> str {
     return text + ("\nclient build error (compiled JavaScript, from the .jac file of the same name):\n" + "\n".join(build) if build else "");
 }
 
+"""Accounts the requirement says already exist: [{"username" and/or "email", "password"}]. Jac 0.40 documents no way for app
+code to create accounts, so the harness signs them up through the app's own `/user/register` after every server start on
+fresh data, as a test fixture would (decided 2026-12-07). Filled once from the spec's `accounts` by cli.jac."""
+glob ACCOUNTS: list[dict] = [];
+
+"""Sign up every account in ACCOUNTS on the app at `base`; the ones that failed, with the reason."""
+def register_accounts(base: str) -> list[str] {
+    probs: list[str] = [];
+    for acc in ACCOUNTS {
+        ids = [{"type": k, "value": acc[k]} for k in ("username", "email") if acc.get(k)];
+        body = json.dumps({"identities": ids, "credential": {"type": "password", "password": acc["password"]}}).encode();
+        req = Request(base + "/user/register", data=body, headers={"Content-Type": "application/json"}, method="POST");
+        try {
+            urlopen(req, timeout=30).read();
+        } except Exception as e {
+            detail = "";
+            try { detail = e.read().decode()[:300]; } except Exception { detail = ""; }
+            probs.append(f"{ids[0]['value'] if ids else '?'}: {e} {detail}".strip());
+        }
+    }
+    return probs;
+}
+
 """Start the app's server in its own process group, logging to `logf`."""
 def start_server(cmd: list[str], project_dir: str, port: int, logf: any) -> any {
     return subprocess.Popen(cmd, cwd=project_dir, env={**os.environ, "PORT": str(port)}, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
@@ -342,6 +365,8 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
                 shutil.rmtree(project_dir, ignore_errors=True);
                 return results + [{"name": a["name"], "status": "failed", "message": f"the app did not start: {ready_path} never returned 200", "text": errs.strip()} for a in group];
             }
+            # The seed accounts exist before the first action (the data is fresh here, kept across the restart before the last).
+            setup = register_accounts(base) if gi == 0 and ACCOUNTS else [];
             # JACH_SHOTS=<dir>: screenshot the page as it loads, and the page as each action ends (where it failed, if it did).
             shots = os.environ.get("JACH_SHOTS", "");
             if shots and gi == 0 {
@@ -360,6 +385,7 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
                 }
                 if gi == 1 and r["status"] != "ok" { r["message"] = "after a server restart: " + r["message"]; }
                 if r["status"] != "ok" { r["text"] += server_errors(project_dir); }
+                if r["status"] != "ok" and setup { r["text"] += "\ntest setup: these seed accounts could not be signed up through /user/register: " + "; ".join(setup); }
                 results.append(r);
                 # Every action starts with fresh browsers: no login, cookie or storage left over from the one before.
                 close_browsers(project_dir, [a]);

@@ -9,6 +9,7 @@
  "seed_files": [
   "schemadraw/shop.sql"
  ],
+ "accounts": [],
  "actions": [
   {
    "name": "import and validate",

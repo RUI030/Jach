@@ -2,7 +2,7 @@
 import os;
 import re;
 import difflib;
-import from check { first_error, wiring, entry_of, descriptions, own_files, project_files, outline, conventions, js_names }
+import from check { bracket_counts, first_error, wiring, entry_of, descriptions, own_files, project_files, outline, conventions, js_names }
 import from knowledge { guide_text, guide_search }
 import from commands { run_tests, install }
 import from browse { run_actions }
@@ -77,8 +77,19 @@ def safe_path(project_dir: str, path: str) -> str {
     return full if (full == root_dir or full.startswith(root_dir + os.sep)) else "";
 }
 
-def after_change(project_dir: str, path: str, done: str) -> dict {
+def after_change(project_dir: str, path: str, done: str, old: str = "", new: str = "") -> dict {
     chk = first_error(project_dir, path) if path.endswith(".jac") else {"clean": True, "text": "", "code": "", "message": ""};
+    # An edit that leaves a bracket unclosed: say how it changed the balance, which points at the edit itself.
+    if not chk["clean"] and chk["code"] == "E0002" and (old or new) {
+        a = bracket_counts(old);
+        b = bracket_counts(new);
+        for (o, c) in [("{", "}"), ("[", "]"), ("(", ")")] {
+            (da, db) = (a[o] - a[c], b[o] - b[c]);
+            if da != db {
+                chk["text"] = chk["text"] + f"\nnote: `old` has {a[o]} `{o}` and {a[c]} `{c}`; `new` has {b[o]} `{o}` and {b[c]} `{c}`, so this edit left {abs(db - da)} `{o if db > da else c}` unmatched.";
+            }
+        }
+    }
     if chk["clean"] {
         w = wiring(project_dir);
         note = "" if w["clean"] else f"\ntodo: {entry_of(project_dir)} needs:\n{w['fix']}";
@@ -223,5 +234,5 @@ def run_tool(project_dir: str, name: str, args: dict, port: int = 8795) -> dict 
     }
     if n > 1 { return result("failed", path, f"failed: `old` appears {n} times in {path}. Include more lines.", "old-not-unique"); }
     with open(full, "w") as f { f.write(src.replace(old, new)); }
-    return after_change(project_dir, path, f"edited {path}");
+    return after_change(project_dir, path, f"edited {path}", old, new);
 }

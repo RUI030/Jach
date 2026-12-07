@@ -93,7 +93,10 @@ def render_local(messages: list[dict], tools: list[dict]) -> str {
 """What an API or command-line model is told about the rendered transcript (the same wording the teacher server uses)."""
 glob CONTINUE: str = ("The user message is a raw chat transcript in ChatML (<|im_start|>role ... <|im_end|>). "
     + "It ends with an open assistant turn. Write only the text of that assistant turn, as the assistant in the transcript would. "
-    + "Make tool calls only in the <tool_call> XML format the transcript's system message describes; you have no other tools. "
+    + "Make tool calls only in the <tool_call> XML format the transcript's system message describes. "
+    + "Those tools are real: write the call and the harness runs it on the project and shows its result in the next user turn. "
+    + "This is the only way to read, search or change the project; your own working folder is empty and is not the project, "
+    + "and you have no other tools. When you need a file, call `read` or `list`; never ask for files to be pasted. "
     + "Stop after the tool calls of this one turn; never write tool results or a next turn. "
     + "The project is a Jac web app: every line of code you write is Jac, not Python and not JavaScript or React. "
     + "Use the Jac syntax that the system message's guides and the files in the transcript show.");

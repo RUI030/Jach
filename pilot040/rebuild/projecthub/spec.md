@@ -11,7 +11,7 @@ Build a web app called **{APP}**: a team project tracker with projects, members,
   `priority` (`low`, `medium` or `high`), `assignee` (a username or null) and `due_date`
   (`YYYY-MM-DD` or null).
 
-On first start the app loads this file. Everything must still be there after the server restarts.
+The accounts in the file (`users`) already exist: the test setup signs them up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The projects and tasks are loaded once, the first time the app needs them. Everything must still be there after the server restarts.
 
 **Accounts and roles.** Sign up (username, name, email, password) and log in. Usernames and emails are
 unique. Each project has one **lead**; everyone else in it is a **member**. **Admins** can open every

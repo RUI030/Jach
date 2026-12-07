@@ -9,6 +9,7 @@
  "seed_files": [
   "coderoom/problems.json"
  ],
+ "accounts": [],
  "actions": [
   {
    "name": "pick a problem and pair",

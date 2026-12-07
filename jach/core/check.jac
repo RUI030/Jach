@@ -93,6 +93,82 @@ def excerpt(project_dir: str, path: str, lno: int) -> str {
     return "\n".join(rows);
 }
 
+glob PAIRS: dict = {"}": "{", "]": "[", ")": "("};
+glob TOP_DECL: str = r"^(?:async\s+)?(?:def|walker|node|edge|obj|class|enum|impl|glob|test|import|cl\s|sv\s|na\s)\b";
+
+"""The code with strings and comments blanked out (newlines kept), so brackets inside them are not counted.
+A one-quote string ends at its line's end at the latest, so an apostrophe in JSX text spoils only that line."""
+def code_only(src: str) -> str {
+    out: list[str] = [];
+    i = 0;
+    n = len(src);
+    while i < n {
+        c = src[i];
+        j = i + 1;
+        if src.startswith("#*", i) {
+            j = src.find("*#", i + 2);
+            j = n if j < 0 else j + 2;
+        } elif c == "#" {
+            j = src.find("\n", i);
+            j = n if j < 0 else j;
+        } elif src.startswith('"' * 3, i) or src.startswith("'" * 3, i) {
+            j = src.find(src[i:i + 3], i + 3);
+            j = n if j < 0 else j + 3;
+        } elif c == '"' or c == "'" {
+            while j < n and src[j] != c and src[j] != "\n" { j += 2 if src[j] == "\\" else 1; }
+            if j < n and src[j] == c { j += 1; }
+        } else {
+            out.append(c);
+            i += 1;
+            continue;
+        }
+        j = min(j, n);
+        out.append(re.sub(r"[^\n]", " ", src[i:j]));
+        i = j;
+    }
+    return "".join(out);
+}
+
+"""How many of each bracket a piece of code has, outside strings and comments."""
+def bracket_counts(text: str) -> dict[str, int] {
+    code = code_only(text);
+    return {c: code.count(c) for c in "{}[]()"};
+}
+
+"""Where a bracket goes wrong in a file: a closer that closes nothing or the wrong opener, an opener still open where the
+next top-level declaration starts, or one never closed. Jac reports a missing `}` at the end of the file, which does not
+say where it belongs (decided 2026-12-07: 98 of Sol's failed checks were E0002 with no usable place)."""
+def bracket_hint(src: str) -> str {
+    code = code_only(src).split("\n");
+    orig = src.split("\n");
+    stack: list[tuple[str, int]] = [];
+    for (k, ln) in enumerate(code) {
+        if stack and re.match(TOP_DECL, ln) {
+            opened = "; ".join([f"line {at + 1} `{orig[at].strip()[:80]}`" for (ch, at) in stack[-4:]]);
+            return f"line {k + 1} starts a new declaration (`{orig[k].strip()[:90]}`) while {len(stack)} bracket(s) are still open: {opened}. Close the one that ends too early before line {k + 1}.";
+        }
+        for c in ln {
+            if c in "{[(" {
+                stack.append((c, k));
+            } elif c in PAIRS {
+                if stack and stack[-1][0] == PAIRS[c] {
+                    stack.pop();
+                } elif stack {
+                    (ch, at) = stack[-1];
+                    return f"line {k + 1} closes with `{c}` (`{orig[k].strip()[:90]}`) but the innermost open bracket is the `{ch}` of line {at + 1} (`{orig[at].strip()[:90]}`).";
+                } else {
+                    return f"line {k + 1} has a `{c}` that closes nothing (`{orig[k].strip()[:90]}`).";
+                }
+            }
+        }
+    }
+    if stack {
+        opened = "; ".join([f"line {at + 1} `{orig[at].strip()[:80]}`" for (ch, at) in stack[-4:]]);
+        return f"{len(stack)} bracket(s) are never closed: {opened}.";
+    }
+    return "";
+}
+
 """First error only, as text for the model plus a record for the log."""
 def first_error(project_dir: str, target: str, warn_in: list[str] | None = None) -> dict {
     found = diagnostics(project_dir, target, warn_in);
@@ -100,6 +176,11 @@ def first_error(project_dir: str, target: str, warn_in: list[str] | None = None)
     e = found[0];
     text = f"check failed: {e['code']} {e['message']}\nin {e['path']}:\n" + excerpt(project_dir, e["path"], e["line"]);
     if e["code"] in ERROR_NOTES { text = text.strip() + "\nnote: " + ERROR_NOTES[e["code"]]; }
+    full = os.path.join(project_dir, e["path"]);
+    if e["code"] == "E0002" and re.search(r"(Missing|Unexpected) '[\]})]'", e["message"]) and os.path.isfile(full) {
+        hint = bracket_hint(open(full).read());
+        if hint { text = text.strip() + "\nwhere: " + hint; }
+    }
     if e["guide"] { text = text.strip() + f"\nThe guide `{e['guide']}` explains this; read it with guide(topic=\"{e['guide']}\")."; }
     return {"clean": False, "text": text.strip(), "code": e["code"], "message": e["message"][:120]};
 }

@@ -9,6 +9,7 @@
  "seed_files": [
   "characterchat/characters.json"
  ],
+ "accounts": [],
  "actions": [
   {
    "name": "stream a mock reply",

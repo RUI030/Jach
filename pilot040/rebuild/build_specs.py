@@ -9,7 +9,7 @@ Rules (decided 2026-12-06):
 Usage: python build_specs.py   (writes rebuild-<task>.json next to this file for all 20 tasks; the other 17 are in tasks17.py)
 """
 import json, pathlib, re
-from tasks17 import TASKS17
+from tasks17 import TASKS17, _mod
 
 HERE = pathlib.Path(__file__).parent
 SHARED = (HERE / "shared.md").read_text()
@@ -34,12 +34,43 @@ LIVE = {"liveboard": "two-way", "coderoom": "two-way", "chatline": "two-way", "l
         "formbuilder": "one-way", "characterchat": "one-way", "flowbuilder": "one-way"}
 
 
+# Seed accounts (decided 2026-12-07): Jac 0.40 documents no way for app code to create accounts, so "on first start the app
+# creates the user" sent models searching for one (8 of Sol's 14 failed rebuilds stalled at T01 or the plan on it). The harness
+# now signs these accounts up through /user/register before every browser check, and the spec says how the app learns who they are.
+def _load(task, name):
+    return json.loads((HERE / task / name).read_text())
+
+
+def _acc(u):
+    return {k: u[k] for k in ("username", "email", "password") if k in u}
+
+
+ACCOUNTS = {
+    "moneytrack": [_acc(_load("moneytrack", "transactions.json")["user"])],
+    "planner": [_acc(_load("planner", "planner.json")["user"])],
+    "formbuilder": [_acc(_load("formbuilder", "forms.json")["user"])],
+    "familytree": [_acc(_load("familytree", "family.json")["owner"])],
+    "conduit": [_acc(u) for u in _load("conduit", "conduit.json")["users"]],
+    "shopfront": [_acc(_load("shopfront", "shopfront.json")["admin"])],
+    "projecthub": [_acc(u) for u in _load("projecthub", "projecthub.json")["users"]],
+    "orderup": [{"email": _mod[0], "password": _mod[1]}],
+}
+SEEDED = ("**Seed accounts.** Jac has no function for app code to create accounts: accounts come only from sign-up "
+          "(`jacSignup`, the server's `/user/register`), so the test setup signs the seed accounts up before the app is used. "
+          "On the server, identity is the root: an endpoint cannot look up the caller's name. Right after login the page tells "
+          "the server who it is through a login-only endpoint such as `save_profile(username)` that keeps the name in a profile "
+          "node on that user's root (`jac guide jac-cl-auth`, `jac guide jac-sv-multi-user`); seed data that belongs to that user "
+          "is given to them there, once. Seed data other users or visitors see goes in `root.shared` (or is granted), loaded once "
+          "the first time it is needed.")
+
+
 def goal(task: str, app: str, labels: str) -> str:
     spec = (HERE / task / "spec.md").read_text()
     spec = spec.replace("{APP}", app).replace("{STACK}", STACK)
     spec = re.sub(r"\n*When you are done, tell me the exact command\(s\) to start the app and the URL to open\.\s*$", "", spec)
     live = f"\n\n{PUSH[LIVE[task]]}" if task in LIVE else ""
-    return f"{spec.strip()}\n\n**UI labels.** {labels.strip()}{live}\n\n{NATIVE}"
+    seeded = f"\n\n{SEEDED}" if task in ACCOUNTS else ""
+    return f"{spec.strip()}\n\n**UI labels.** {labels.strip()}{live}{seeded}\n\n{NATIVE}"
 
 
 def act(name, *steps):
@@ -128,6 +159,6 @@ for task, t in TASKS.items():
             steps += [list(x) for x in LOGOUT[task]]
     spec = {"id": f"rebuild-{task}", "level": t["level"], "difficulty": "rebuild", "title": t["app"],
             "inspired_by": "see handoff", "goal": goal(task, t["app"], t["labels"]), "writes": [],
-            "seed_files": t.get("seed", []), "actions": t["actions"]}
+            "seed_files": t.get("seed", []), "accounts": ACCOUNTS.get(task, []), "actions": t["actions"]}
     (HERE / f"rebuild-{task}.json").write_text(json.dumps(spec, indent=1, ensure_ascii=False) + "\n")
     print(task, len(spec["goal"]), "chars goal,", len(spec["actions"]), "actions,", sum(len(a["steps"]) for a in spec["actions"]), "steps")

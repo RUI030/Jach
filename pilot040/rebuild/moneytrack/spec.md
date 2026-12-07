@@ -4,8 +4,7 @@ Build a web app called **{APP}**: a personal money tracker with categories, filt
 
 **Accounts.** Sign up and log in with a username and password. Every page except login and sign-up
 needs a logged-in user. Each user sees and changes only their own categories and transactions.
-A new account starts with no categories and no transactions. On first start the app creates the
-user in `transactions.json` (`user`) with its `categories` and `transactions`. Everything must still
+A new account starts with no categories and no transactions. The account in `transactions.json` (`user`) already exists: the test setup signs it up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The first time that user logs in, they get the file's `categories` and `transactions`. Everything must still
 be there after the server restarts.
 
 **Data.**

@@ -4,7 +4,7 @@ them on a live board while customers watch their order's progress.
 **Stack.** {STACK}
 
 **Roles.** Four kinds of people use the app:
-- **Moderator**: runs the platform. On first start the app creates one moderator account:
+- **Moderator**: runs the platform. One moderator account already exists (the test setup signs it up through Jac's `/user/register`; the app never creates accounts itself):
   email `mod@orderup.example`, password `Mod-pass-123!`.
 - **Admin**: owns one restaurant. Admins can only register through an invite link from the moderator.
 - **Staff**: kitchen workers added by their restaurant's admin.

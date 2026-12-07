@@ -4,8 +4,7 @@ auto-scheduling.
 **Stack.** {STACK} `planner.json` is in the project root.
 
 **Accounts.** Sign up and log in with a username and password. Every page except login and sign-up
-needs a logged-in user; each user sees and changes only their own tasks and settings. On first start
-the app creates the user in `planner.json` with its `settings` and `tasks`. Everything must still be
+needs a logged-in user; each user sees and changes only their own tasks and settings. The account in `planner.json` (`user`) already exists: the test setup signs it up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The first time that user logs in, they get the file's `settings` and `tasks`. Everything must still be
 there after the server restarts. All times are wall-clock times: a task saved at 10:00 shows at 10:00.
 
 **Tasks.** A task has a title, a duration in minutes (5 to 1440), a priority p1 (highest) to p4
