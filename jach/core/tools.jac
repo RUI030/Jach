@@ -77,17 +77,39 @@ def safe_path(project_dir: str, path: str) -> str {
     return full if (full == root_dir or full.startswith(root_dir + os.sep)) else "";
 }
 
-def after_change(project_dir: str, path: str, done: str, old: str = "", new: str = "") -> dict {
+"""How many brackets of a piece of code have no partner, outside strings and comments."""
+def unmatched(text: str) -> int {
+    c: dict[str, int] = bracket_counts(text);
+    total: int = 0;
+    for (o, k) in [("{", "}"), ("[", "]"), ("(", ")")] {
+        d: int = c[o] - c[k];
+        total += d if d >= 0 else -d;
+    }
+    return total;
+}
+
+"""Check a file just written or edited. A change that leaves more brackets unmatched than the file had before, with Jac
+reporting a brace error, is undone and refused (decided 2026-12-07): one edit that dropped `}`s broke the file for every
+later edit and for each file importing it, and Sol sessions stalled there. `before` is the file's previous text, None if new."""
+def after_change(project_dir: str, path: str, done: str, old: str = "", new: str = "", before: str | None = None) -> dict {
     chk = first_error(project_dir, path) if path.endswith(".jac") else {"clean": True, "text": "", "code": "", "message": ""};
-    # An edit that leaves a bracket unclosed: say how it changed the balance, which points at the edit itself.
-    if not chk["clean"] and chk["code"] == "E0002" and (old or new) {
-        a = bracket_counts(old);
-        b = bracket_counts(new);
-        for (o, c) in [("{", "}"), ("[", "]"), ("(", ")")] {
-            (da, db) = (a[o] - a[c], b[o] - b[c]);
-            if da != db {
-                chk["text"] = chk["text"] + f"\nnote: `old` has {a[o]} `{o}` and {a[c]} `{c}`; `new` has {b[o]} `{o}` and {b[c]} `{c}`, so this edit left {abs(db - da)} `{o if db > da else c}` unmatched.";
+    full = os.path.join(project_dir, path);
+    if not chk["clean"] and chk["code"] == "E0002" and path.endswith(".jac") and os.path.isfile(full) {
+        made = open(full).read();
+        if unmatched(made) > (unmatched(before) if before is not None else 0) {
+            note = "";
+            if old or new {
+                (a, b) = (bracket_counts(old), bracket_counts(new));
+                for (o, c) in [("{", "}"), ("[", "]"), ("(", ")")] {
+                    if a[o] - a[c] != b[o] - b[c] {
+                        note += f"\nnote: `old` has {a[o]} `{o}` and {a[c]} `{c}`; `new` has {b[o]} `{o}` and {b[c]} `{c}`.";
+                    }
+                }
             }
+            if before is None { os.remove(full); } else { with open(full, "w") as f { f.write(before); } }
+            what = "edit" if (old or new) else "write";
+            return result("failed", path, f"not applied: this {what} would leave brackets unmatched, so {path} is unchanged. "
+                + f"Line numbers below are those of the file as your {what} would have made it.\n{chk['text']}{note}", chk["code"], chk["message"]);
         }
     }
     if chk["clean"] {
@@ -214,10 +236,11 @@ def run_tool(project_dir: str, name: str, args: dict, port: int = 8795) -> dict 
         if os.path.isfile(full) and open(full).read() == content {
             return result("refused", path, f"refused: {path} already has this content.", "no-change");
         }
+        prev = open(full).read() if os.path.isfile(full) else None;
         # A new file may sit in a folder that does not exist yet (pages/notes/[id].jac): make it.
         os.makedirs(os.path.dirname(full), exist_ok=True);
         with open(full, "w") as f { f.write(content); }
-        return after_change(project_dir, path, f"wrote {path}");
+        return after_change(project_dir, path, f"wrote {path}", before=prev);
     }
     # edit
     if not os.path.isfile(full) { return result("failed", path, f"failed: no file `{path}`.", "not-found"); }
@@ -234,5 +257,5 @@ def run_tool(project_dir: str, name: str, args: dict, port: int = 8795) -> dict 
     }
     if n > 1 { return result("failed", path, f"failed: `old` appears {n} times in {path}. Include more lines.", "old-not-unique"); }
     with open(full, "w") as f { f.write(src.replace(old, new)); }
-    return after_change(project_dir, path, f"edited {path}", old, new);
+    return after_change(project_dir, path, f"edited {path}", old, new, src);
 }
