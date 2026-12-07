@@ -354,3 +354,29 @@ def conventions(project_dir: str, files: list[str]) -> dict {
     }
     return ok;
 }
+
+"""Parameters and variables named with a JavaScript reserved word. Code can be placed in the browser and compiled to
+JavaScript, where a name such as `new` passes jac check and then breaks the client build (found in a CodeRoom build)."""
+def js_names(project_dir: str, files: list[str]) -> dict {
+    srcs: dict = {};
+    for rel in files {
+        if rel.endswith(".jac") and not rel.startswith("components/ui/") { srcs[rel] = open(os.path.join(project_dir, rel)).read(); }
+    }
+    js_words = "new|delete|function|var|let|const|this|typeof|instanceof|void|switch|case|default|catch|finally|throw|debugger|export|extends|super|arguments|eval|package|private|protected|public|static|interface|implements|yield|await";
+    for (rel, src) in srcs.items() {
+        for m in re.finditer(r"^\s*(?:async\s+)?(?:def|can)\b[^(\n]*\(([^)]*)\)", src, re.M) {
+            bad = re.search(r"(?:^|,)\s*(" + js_words + r")\s*:", m.group(1));
+            if bad {
+                line = src[:m.start()].count("\n") + 1;
+                return {"clean": False, "code": "JS-NAME", "message": f"`{bad.group(1)}` is a JavaScript reserved word ({rel}:{line})",
+                        "text": f"check failed: JS-NAME {rel}:{line} a parameter is named `{bad.group(1)}`, a reserved word in JavaScript. Code can be placed in the browser and compiled to JavaScript, where this breaks the client build. Rename it.", "fix": ""};
+            }
+        }
+        for m in re.finditer(r"^\s*(" + js_words + r")\s*(?::[^=]+)?=[^=]", src, re.M) {
+            line = src[:m.start()].count("\n") + 1;
+            return {"clean": False, "code": "JS-NAME", "message": f"`{m.group(1)}` is a JavaScript reserved word ({rel}:{line})",
+                    "text": f"check failed: JS-NAME {rel}:{line} a variable is named `{m.group(1)}`, a reserved word in JavaScript. Code can be placed in the browser and compiled to JavaScript, where this breaks the client build. Rename it.", "fix": ""};
+        }
+    }
+    return {"clean": True, "text": "", "code": "", "message": "", "fix": ""};
+}

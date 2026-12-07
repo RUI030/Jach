@@ -278,8 +278,16 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]], srv: dict = {
 def server_errors(project_dir: str) -> str {
     path = os.path.join(project_dir, ".jach-server.log");
     if not os.path.isfile(path) { return ""; }
-    rows = [ln.strip() for ln in open(path).read().split("\n") if re.search(r"Error|error\[|Traceback|Exception", ln)];
-    return "\nserver log:\n" + "\n".join(rows[-5:]) if rows else "";
+    lines = open(path).read().split("\n");
+    rows = [ln.strip() for ln in lines if re.search(r"Error|error\[|Traceback|Exception", ln)];
+    # A client build failure names the compiled file, line and the code around it on the lines after "error during build:";
+    # without them the model only sees "Vite build failed".
+    build: list[str] = [];
+    for (i, ln) in enumerate(lines) {
+        if "error during build" in ln { build = [x.rstrip() for x in lines[i + 1:i + 10] if x.strip()]; break; }
+    }
+    text = ("\nserver log:\n" + "\n".join(rows[-5:])) if rows else "";
+    return text + ("\nclient build error (compiled JavaScript, from the .jac file of the same name):\n" + "\n".join(build) if build else "");
 }
 
 """Start the app's server in its own process group, logging to `logf`."""

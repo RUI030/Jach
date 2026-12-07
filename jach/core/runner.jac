@@ -34,7 +34,8 @@ last task (cli.jac), not on every submit."""
 def done_when(t: Task, bare: list[str], entry_file: str, earlier: list[dict], with_actions: bool, earlier_tests: list[str] = [], order: list[str] = []) -> str {
     rows = ["jac check passes on the whole project",
             f"{entry_file} imports every server function the client calls",
-            "every public def and walker has a one-sentence description above it"];
+            "every public def and walker has a one-sentence description above it",
+            "no parameter or variable is named with a JavaScript reserved word (such as `new`)"];
     if os.environ.get("JACH_CONVENTIONS", "1") != "0" { rows.append(CONVENTION_ROW); }
     if bare { rows.append("these have bodies: " + ", ".join(bare)); }
     if t.tests { rows.append("these tests pass (written before the tasks, in .test.jac files, which cannot change): " + ", ".join([f'"{n}"' for n in t.tests])); }
@@ -70,7 +71,8 @@ def task_intro(t: Task, requirement: str, done: list[Task], attempts: list[dict]
 def review_intro(spec: dict, items: list[str], tasks: list[Task], entry_file: str, actions: list[dict]) -> str {
     rows = ["jac check passes on the whole project",
             f"{entry_file} imports every server function the client calls",
-            "every public def and walker has a one-sentence description above it"]
+            "every public def and walker has a one-sentence description above it",
+            "no parameter or variable is named with a JavaScript reserved word (such as `new`)"]
            + ([CONVENTION_ROW] if os.environ.get("JACH_CONVENTIONS", "1") != "0" else [])
            + ["every test passes",
               "every endpoint is called from a page",
