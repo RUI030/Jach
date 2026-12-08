@@ -93,3 +93,49 @@ per-user isolation; core data and views). Found a Jac 0.40.2 client-runtime bug:
 spaces, not zeros (jac_prelude.js `format` reads "02" as width only), so Planner shows "9: 0" / "12: 0". Not the model's
 fault; tests and browser actions miss it. acceptance.md passwords like `alice-pass-1` break Jac's default policy
 (password may not contain the username): use another password when grading.
+
+## 2026-12-08 00:00 — Small tasks: at most 4 functions per task; a page part is proven by a later action
+Evidence: across 55 Sol runs, tasks that passed first try implement a median of 2 functions (6 turns); tasks that needed a
+retry or stalled implement a median of 4 (21–31 turns). Some plans are far too coarse (CodeRoom T01 19 functions, SketchPad
+T01 11, LiveBoard T01 9; Opus LiveBoard put 27 in its only task). Of 58 level-4+ plans, 50 had a task over 4. No plan was
+seen whose tasks were too small. Cause: "a task delivers one or more of the new actions" plus "every task needs a proof",
+with only 3–4 browser actions, led planners to cut 2–3 big tasks.
+Change (planning.plan_problems, runner.plan_intro):
+- submit refuses a task that implements more than `JACH_MAX_IMPLEMENTS` (default 4) functions, naming the task and its
+  functions and saying how to split it (server functions first, then the page part). Page components count.
+- A task's proof may be a server function it implements (the Tests phase tests it), its own action, or, for a page part,
+  the action of a later task that depends on it (directly or through others). A task no longer needs its own action.
+- The card asks for small tasks: one visible piece or one piece of logic, about 10 turns of work.
+Checked offline on stored plans: both Planner plans (largest task 4) pass; CodeRoom 20261207-055006 (T01 = 19) and Opus
+LiveBoard 20261207-091604 (T01 = 27) are refused with the split message.
+
+## 2026-12-08 00:05 — Single-agent mode (JACH_MODE=single; default stays fresh)
+The SFT data should cover both ways of working: a fresh session per task (today), and one agent that works through every
+task in one conversation.
+- After Plan and Tests, one session (`SINGLE` in the log; reply ids keep counting across tasks) takes the tasks in order.
+- When a task passes submit, its turns fold to its card and the reply that passed submit with its result; the next card is a
+  new user turn that starts with a summary of the finished task (files changed, functions written, its tests and actions).
+  Later cards leave out the requirement, which the first card already gave.
+- Per-step budget (STEP_TOKENS) and stall rules are unchanged; MAX_TURNS counts each task's replies. A task the conversation
+  stalls on is retried in fresh sessions as in fresh mode (`<task>-2`, ...); its stalled turns are dropped from the
+  conversation, and the next card says the task was finished in a separate session.
+- meta.json has `"mode": "fresh" | "single"`, and each task event carries the mode, for the converter (JacLLM jach.py).
+- Lanes: `lane-cmp.sh solfresh` and `solsingle` (Sol, low effort).
+
+## 2026-12-08 00:30 — Check of both decisions (Sol low, lane-cmp.sh solfresh / solsingle)
+| Run | Mode | Tasks | Largest task | Median | First-try passes | Result |
+|---|---|---|---|---|---|---|
+| level4-kanban 20261207-233552-solfresh | fresh | 7 | 2 | 1 | 7/7 | passed, tests 5/5, 12 min, 52 turns |
+| level4-kanban 20261207-233552-solsingle | single | 7 | 2 | 1 | 7/7 | passed, tests 7/7, 13 min, 54 turns |
+| rebuild-sketchpad 20261207-234825-solfresh | fresh | 13 | 4 | 1 | 13/13 | stalled in REVIEW (8 failed edits: client type errors), e2e failed, tests 12/12, 35 min |
+| rebuild-sketchpad 20261207-234856-solsingle | single | 13 | 3 | 1 | 13/13 | passed incl. REVIEW, tests 6/6, 28 min, 94 turns |
+- SketchPad plans went from 4–5 tasks with an 11–14-function T01 to 13 tasks of at most 4. meta.json carries the mode.
+- No live plan was refused for size: with the limit in the card, Sol cut small from the start (also at JACH_MAX_IMPLEMENTS=1,
+  run 20261207-235219-plancheck, stopped after its plan). The refusal and re-cut were checked through planning.add_task /
+  plan_problems on CodeRoom 20261207-055006: T01 of 19 refused; the same functions re-cut into 5 tasks of ≤ 4, chained by
+  depends_on with the actions on the last, pass.
+- Single mode: T02's card starts with T01's summary and leaves out the requirement; T01 stays as its card plus the passing
+  submit. After the merge into main (JACH.md heads each card), only the conversation's first card carries JACH.md.
+- Seen in plans, not changed: Sol wrote `walker.ability` and `module.name` in implements (refused once, then fixed).
+- The fresh SketchPad REVIEW stall left a client that does not build: edits that fail a check are kept (only unmatched
+  brackets are undone). Not caused by these changes.
