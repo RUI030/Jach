@@ -9,6 +9,7 @@ import hashlib;
 import json;
 import from urllib.request { urlopen, Request }
 import from testlock { test_lock }
+import from check { jac_version }
 import from typing { Any }
 
 """Run a command in `cwd`. A `jac browse` call gets its own browser session per app copy, so runs in parallel do not share a browser."""
@@ -319,6 +320,18 @@ def start_server(cmd: list[str], project_dir: str, port: int, logf: any) -> any 
     return subprocess.Popen(cmd, cwd=project_dir, env={**os.environ, "PORT": str(port)}, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
 }
 
+glob JAC_SERVE: list[str] = [];
+
+"""The command that serves a Jac app on a port: `jac run --no-dev -p` from Jac 0.40 on, `jac start main.jac --port` before
+(0.36 has no `--no-dev`, and its `jac run` does not serve). Read once from the installed version."""
+def serve_cmd(port: int) -> list[str] {
+    if not JAC_SERVE {
+        parts = [int(x) for x in re.findall(r"\d+", jac_version())[:2]] + [0, 0];
+        JAC_SERVE.append("run" if (parts[0], parts[1]) >= (0, 40) else "start");
+    }
+    return ["jac", "run", "--no-dev", "-p", str(port)] if JAC_SERVE[0] == "run" else ["jac", "start", "main.jac", "--port", str(port)];
+}
+
 """Wait until `url` returns 200, up to 3 minutes."""
 def wait_ready(url: str, proc: Any = None) -> bool {
     for i in range(90) {
@@ -349,7 +362,7 @@ def run_actions(project_dir: str, port: int, actions: list[dict], start: list[st
 
 def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start: list[str] = []) -> list[dict] {
     # A non-Jac app names its own start command; it serves on $PORT and is ready when / returns 200.
-    cmd = start if start else ["jac", "run", "--no-dev", "-p", str(port)];
+    cmd = start if start else serve_cmd(port);
     ready_path = "/" if start else "/static/client.js";
     base = f"http://127.0.0.1:{port}";
     # Jac keys an app's stored data by its directory, in a machine-wide store. A fresh copy means empty data.

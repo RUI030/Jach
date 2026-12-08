@@ -5,14 +5,14 @@ import time;
 import shutil;
 import signal;
 import subprocess;
-import from browse { http_status }
+import from browse { http_status, serve_cmd }
 
 """Start the app on a fresh copy of the project. Returns the server process, the copy, and whether it became ready."""
 def start_app(project_dir: str, port: int) -> dict {
     copy = f"{project_dir.rstrip(os.sep)}-review-{time.time_ns()}";
     shutil.copytree(project_dir, copy, symlinks=True);
     logf = open(os.path.join(copy, ".jach-server.log"), "a");
-    proc = subprocess.Popen(["jac", "run", "--no-dev", "-p", str(port)], cwd=copy, stdin=subprocess.DEVNULL,
+    proc = subprocess.Popen(serve_cmd(port), cwd=copy, stdin=subprocess.DEVNULL,
                             stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
     for i in range(90) {
         if http_status(f"http://127.0.0.1:{port}/static/client.js") == 200 { return {"proc": proc, "dir": copy, "ok": True}; }
