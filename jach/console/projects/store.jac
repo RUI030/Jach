@@ -587,6 +587,9 @@ def:pub get_tests(run_id: str, stamp: int) -> TestsView | None {
                 m = re.match(r"(passed|failed): (.*)", ln.strip());
                 if m { result[m.group(2).strip()] = m.group(1); }
             }
+        } elif e.get("type") == "task" and e.get("status") == "passed" {
+            # A task passes only when submit finds all its tests passing, and submit does not log their names.
+            for t in tasks { if t.id == e.get("task") { for n in t.tests { result[n] = "passed"; } } }
         } elif e.get("type") == "tool" and e.get("tool") == "browse" and e.get("target") {
             browse[str(e["target"])] = e;
         } elif e.get("type") == "run" and e.get("step") == "e2e" {

@@ -189,6 +189,9 @@ def:pub get_task(run_id: str, task_id: str, stamp: int) -> TaskView | None {
                 m = re.match(r"(passed|failed): (.*)", ln.strip());
                 if m { result[m.group(2).strip()] = m.group(1); }
             }
+        } elif e.get("type") == "task" and e.get("task") == task_id and e.get("status") == "passed" {
+            # The task passes only when submit finds all its tests passing, and submit does not log their names.
+            for n in task.tests { result[n] = "passed"; }
         }
     }
     view.unit = [UnitProof(name=n, status=result.get(n, "unknown"), source=sources.get(n, "")) for n in task.tests];

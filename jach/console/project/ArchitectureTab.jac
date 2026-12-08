@@ -1,6 +1,6 @@
 """The Architecture tab: the app the run built, in four layers (client, entry, server, graph), each box framed in its task's color."""
 import from ..projects.model { ArchBox }
-import from .bits { Panel, joined, unique }
+import from .bits { Panel, joined }
 
 glob LAYERS: list[tuple[str, str]] = [("client", "Client (browser)"), ("entry", "Entry"), ("server", "Server"), ("graph", "Graph")];
 glob TASK_TONES: dict[str, str] = {
@@ -34,7 +34,9 @@ def:pub ArchCard(box: ArchBox) -> JsxElement {
 
 """The Architecture tab."""
 def:pub ArchitectureTab(boxes: list[ArchBox]) -> JsxElement {
-    owners = unique([b.owner for b in boxes]);
+    # A loop, not bits.unique: Jac 0.36 compiles that call here into a server call (a Promise), which crashed the tab.
+    owners: list[str] = [];
+    for b in boxes { if b.owner and b.owner not in owners { owners = owners + [b.owner]; } }
     <div className="grid gap-4">
         <Panel title="System architecture" right={
             <span className="flex flex-wrap gap-3 text-xs text-muted-foreground">
