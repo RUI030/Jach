@@ -11,6 +11,7 @@ import from planning { assign_tests, named_in }
 import from commands { run_suite }
 import from browse { run_actions }
 import from admin { takeover, snapshot }
+import from brief { write_brief }
 
 glob MAX_ATTEMPTS = int(os.environ.get("JACH_ATTEMPTS", "2"));  # setting: fresh sessions per task before it counts as stalled
 
@@ -71,7 +72,7 @@ def plan_intro(spec: dict) -> str {
             + ("\nRetired by this request, no longer checked: " + ", ".join(spec["retire"]) if spec.get("retire") else "") + "\n\n"
             + "Tasks done in the earlier run: " + "; ".join([f"{r['id']} {r['title']}" for r in spec.get("base_tasks", [])]) + f". Number the new tasks from T{len(spec.get('base_tasks', [])) + 1:02d}.\n\n"
             + "Plan it in three steps:\n"
-            + "1. Read the app's files, then declare what the change needs: each new node or field, and each new function with a description, a typed signature and no body, ending in `;`; a read or update more than one hop from root is a `walker:pub`. "
+            + "1. JACH.md above maps the app; read the files the change touches, then declare what the change needs: each new node or field, and each new function with a description, a typed signature and no body, ending in `;`; a read or update more than one hop from root is a `walker:pub`. "
             + "Where an existing function's behaviour changes, change only its description. The project must keep compiling, so a changed signature, a removal and the code that uses them are done in a task.\n");
     } else {
         head = (f"Requirement: {spec['goal']}\n\n"
@@ -141,6 +142,18 @@ def save_tasks(run_dir: str, tasks: list[Task]) {
     with open(os.path.join(run_dir, "tasks.md"), "w") as f { f.write(md + "\n"); }
 }
 
+"""The task list as rows for JACH.md."""
+def task_rows(tasks: list[Task]) -> list[dict] {
+    return [{"id": t.tid, "title": t.title, "status": t.status} for t in tasks];
+}
+
+"""Rewrite JACH.md before a session, so the session starts from the project as it is now (brief.jac)."""
+def refresh_brief(project_dir: str, run_dir: str, spec: dict, rows: list[dict], live: bool = True) {
+    hist = os.path.join(project_dir, ".jach", "history.md");
+    run_id: str = run_dir.rstrip("/").split("/")[-1] if live else "";
+    write_brief(project_dir, spec, rows, open(hist).read() if os.path.isfile(hist) else "", run_id);
+}
+
 """Run the whole project. `opts`: plan, resume, feedback, dry, port, admin. Returns outcome, turns, tasks."""
 def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server: str, opts: dict) -> dict {
     p = Project(name="app", dir=project_dir, brief=spec["goal"]);
@@ -158,6 +171,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         f +>:Has:+> pt;
         pt +>:Has:+> Step(kind="plan");
         new = spec.get("new_actions", order);
+        refresh_brief(project_dir, run_dir, spec, spec.get("base_tasks", []));
         w = pt spawn Session(server=server, log=log, project_dir=project_dir, sid="PLAN", phase="plan", intro=plan_intro(spec),
                              actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
         turns += w.n;
@@ -188,6 +202,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         tt = Task(tid="TESTS", title="Tests", goal=spec["goal"], implements=required);
         f +>:Has:+> tt;
         tt +>:Has:+> Step(kind="tests");
+        refresh_brief(project_dir, run_dir, spec, task_rows(tasks));
         w = tt spawn Session(server=server, log=log, project_dir=project_dir, sid="TESTS", phase="tests", intro=tests_intro(spec, required, retired),
                              before_tests=before, retired=retired, dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
         turns += w.n;
@@ -232,6 +247,7 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         while t.attempts < MAX_ATTEMPTS {
             t.attempts += 1;
             t +>:Has:+> Step(kind="task");
+            refresh_brief(project_dir, run_dir, spec, task_rows(tasks));
             before = snapshot(project_dir);
             w = t spawn Session(server=server, log=log, project_dir=project_dir, sid=f"{t.tid}-{t.attempts}",
                                 intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order), actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] else []),
@@ -260,6 +276,8 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             opts["commit"](f"{t.tid}: {t.title}", t.goal + ("\n\nChecks: " + ", ".join([a["name"] for a in t.actions] + t.tests) if t.actions or t.tests else ""));
         }
     }
+    refresh_brief(project_dir, run_dir, spec, task_rows(tasks), False);
+    if opts.get("commit") { opts["commit"]("Update JACH.md", ""); }
     left = [t.tid for t in tasks if t.status != "passed"];
     return {"outcome": "passed" if not left else "stalled:" + ",".join(left), "turns": turns, "tasks": tasks};
 }

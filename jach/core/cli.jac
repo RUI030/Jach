@@ -4,6 +4,7 @@
 Settings (environment): JACH_MODEL_SERVER (a llama-server address, or another model spec from llm.jac: anthropic:<model>, openai:<model>, claude-cli:<model>, codex-cli), JACH_PORT, JACH_PLAN=1 (plan first when the spec has no task list),
 JACH_PROJECT=<project folder> (a git project, see gitproj.jac: the run works on its own branch and worktree, commits the scaffold, the tests and each passed task, and merges into the project when it passes),
 JACH_RESUME=<run dir> (continue that run's project and task list),
+JACH_LEFTOVER=skip (in a git project a new build or change request first finishes the newest run that stopped before reaching main; skip leaves it),
 JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
 JACH_ATTEMPTS (sessions per task, default 2), JACH_TEACHER=<model server URL or model spec> (where the student would stall, that model writes the next replies until one passes a check; tools/teacher_server.py serves Codex or a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TEMPERATURE (default 0.6; 0.7 after a failed reply), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
@@ -20,9 +21,18 @@ import from check { jac_version, project_files, test_blocks }
 import from commands { run_suite }
 import from review { review }
 import from runner { run_project, MAX_ATTEMPTS }
-import from gitproj { start_run, commit, finish_run, main_has_app }
+import from gitproj { start_run, commit, finish_run, main_has_app, main_run, leftover }
+
+"""The project's name: in a git project the title in .jach/spec.json, else the first build's title carried by the base spec."""
+def project_title(gproj: str, base_spec: dict) -> str {
+    path = os.path.join(gproj, ".jach", "spec.json") if gproj else "";
+    if path and os.path.isfile(path) { return str(json.loads(open(path).read()).get("title", "")); }
+    return str(base_spec.get("project_title", base_spec.get("title", "")));
+}
 
 with entry {
+    # One line at a time, so a launch's log shows the run as it goes (jac run otherwise buffers a redirected stdout).
+    sys.stdout.reconfigure(line_buffering=True);
     here_dir = os.path.dirname(os.path.abspath(__file__));
     repo = os.path.dirname(os.path.dirname(here_dir));
     resume = os.environ.get("JACH_RESUME", "");
@@ -30,6 +40,22 @@ with entry {
     spec = json.loads(open(spec_path).read());
     base = os.environ.get("JACH_BASE", "");
     gproj = os.path.abspath(os.environ["JACH_PROJECT"]) if os.environ.get("JACH_PROJECT", "") else "";
+    # Re-entry: a run that stopped before reaching main is finished first, in its own process, then this request goes on.
+    left = leftover(gproj) if gproj and not resume and os.environ.get("JACH_LEFTOVER", "finish") != "skip" else "";
+    left_id: str = left.rstrip("/").split("/")[-1] if left else "";
+    if left {
+        print(f"leftover: run {left_id} stopped before reaching main; finishing it first (JACH_LEFTOVER=skip to leave it)");
+        env: dict[str, str] = dict(os.environ);
+        env["JACH_RESUME"] = left;
+        subprocess.run(["jac", "run", here_dir + "/cli.jac", left + "/spec.json"], env=env);
+        if main_run(gproj) != left_id {
+            print(f"the leftover run {left_id} did not reach main; this request was not started");
+            sys.exit(1);
+        }
+        print(f"leftover run {left_id} reached main; going on with this request");
+        # A change request now starts from the app the leftover run built.
+        if base { base = left; }
+    }
     if gproj and not resume and not base and main_has_app(gproj) {
         print("this project is already built on its main branch; change it with a change request");
         sys.exit(1);
@@ -64,7 +90,7 @@ with entry {
         base_rows = json.loads(open(os.path.join(base_dir, "tasks.json")).read());
         if [r for r in base_rows if r["status"] != "passed"] { print("the base run has tasks that did not pass; finish it first (JACH_RESUME)"); sys.exit(1); }
         retire = spec.get("retire", []);
-        spec = {**spec, "base_goal": base_spec.get("base_goal", "") + ("\n" if base_spec.get("base_goal") else "") + base_spec["goal"],
+        spec = {**spec, "project_title": project_title(gproj, base_spec), "base_goal": base_spec.get("base_goal", "") + ("\n" if base_spec.get("base_goal") else "") + base_spec["goal"],
                 "actions": [a for a in base_spec["actions"] if a["name"] not in retire] + spec["actions"],
                 "new_actions": [a["name"] for a in spec["actions"]], "retire": retire, "base_run": os.path.basename(base_dir.rstrip("/")),
                 "base_tasks": [{**r, "done": True, "actions": [n for n in r["actions"] if n not in retire], "tests": [n for n in r.get("tests", []) if n not in retire]} for r in base_rows]};
@@ -98,6 +124,8 @@ with entry {
         if gproj { commit(project_dir, "Scaffold: jac create and the jach template", run_id, os.environ.get("JACH_MODEL_SERVER", "")); }
     }
     if not resume { with open(os.path.join(run_dir, "spec.json"), "w") as f { f.write(json.dumps(spec, indent=1)); } }
+    # While this file names a live process, no other run takes this one as a leftover.
+    with open(os.path.join(run_dir, "pid"), "w") as f { f.write(str(os.getpid())); }
     server = os.environ.get("JACH_MODEL_SERVER", "http://127.0.0.1:8791");
     port = int(os.environ.get("JACH_PORT", "8795"));
     admin = os.environ.get("JACH_ADMIN", "");

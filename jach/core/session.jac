@@ -9,6 +9,7 @@ import from check { jac_version, missing_bodies }
 import from model { render, complete, parse_calls, is_repeating }
 import from browse { run_actions }
 import from knowledge { skill_list, reserved_text, section_text }
+import from brief { brief_card }
 
 """The system text the harness adds after the tool list the chat template renders."""
 def system_text(version: str, phase: str = "task") -> str {
@@ -210,7 +211,8 @@ walker Session {
         self.implements = here.implements;
         self.system = system_text(jac_version(), self.phase);
         # The card says what to do and when it is done; the files are read with tools.
-        self.card = self.intro if self.intro else f"Task {here.tid}: {here.title}\nGoal: {here.goal}";
+        # JACH.md comes first, so a session that enters a half-built or finished project starts from what is there.
+        self.card = brief_card(self.project_dir) + (self.intro if self.intro else f"Task {here.tid}: {here.title}\nGoal: {here.goal}");
         self.seen = [];
         here.status = "active";
         self.log.at({"session": self.sid, "task": here.tid});

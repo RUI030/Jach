@@ -111,3 +111,27 @@ def finish_run(home: str, run_id: str, run_dir: str, passed: bool, title: str, m
     git(home, identity(home) + ["commit", "-q", "-m", f"Record run {run_id}: {title}"]);
     return f"the run passed and {branch} is merged";
 }
+
+"""Whether the process with this id is alive."""
+def alive(pid: int) -> bool {
+    try { os.kill(pid, 0); return True; } except Exception { return False; }
+}
+
+"""The run a new run should finish first: the newest run that started after the one that built main, did not reach main,
+is not running now, and still has its worktree. Empty when there is none. A run before main's run was superseded by it."""
+def leftover(home: str) -> str {
+    runs_dir = os.path.join(home, ".jach", "runs");
+    if not os.path.isdir(runs_dir) { return ""; }
+    since = main_run(home);
+    for rid in sorted(os.listdir(runs_dir), reverse=True) {
+        rd = os.path.join(runs_dir, rid);
+        if since and rid <= since { break; }
+        if not os.path.isfile(os.path.join(rd, "spec.json")) or not os.path.isdir(os.path.join(rd, "project")) { continue; }
+        pid_file = os.path.join(rd, "pid");
+        if os.path.isfile(pid_file) and alive(int(open(pid_file).read().strip() or "0")) { continue; }
+        (code, out) = git(home, ["merge-base", "--is-ancestor", f"jach/run-{rid}", "HEAD"]);
+        if code == 0 { continue; }
+        return rd;
+    }
+    return "";
+}
