@@ -4,6 +4,18 @@ import re;
 import time;
 import from urllib.request { Request, urlopen }
 import from llm { chat, spec_kind }
+import os;
+
+glob REFERENCE: list[str] = [];
+
+"""JACH_REFERENCE=<file>: Jac docs preloaded for a data-generation run. They go last in the system message, after the
+tool list, wrapped in <jac_reference> ... </jac_reference>, so a training export can drop them and leave the rest byte-identical."""
+def reference_text -> str {
+    path = os.environ.get("JACH_REFERENCE", "");
+    if not path { return ""; }
+    if not REFERENCE { REFERENCE.append("\n\n" + open(path).read().strip()); }
+    return REFERENCE[0];
+}
 
 """POST to the model server. A timeout or a dropped connection is retried three times, after 10, 30 and 90 seconds,
 so a busy or restarting server does not end the run; the fourth failure is raised."""
@@ -57,7 +69,7 @@ def render_local(messages: list[dict], tools: list[dict]) -> str {
     while i < len(messages) {
         m = messages[i];
         if m["role"] == "system" {
-            out += "<|im_start|>system\n" + str(m["content"]) + (tools_text(tools) if tools else "") + "<|im_end|>\n";
+            out += "<|im_start|>system\n" + str(m["content"]) + (tools_text(tools) if tools else "") + reference_text() + "<|im_end|>\n";
         } elif m["role"] == "tool" {
             out += "<|im_start|>user";
             while i < len(messages) and messages[i]["role"] == "tool" {
@@ -90,7 +102,10 @@ glob CONTINUE: str = ("The user message is a raw chat transcript in ChatML (<|im
 def to_qwen(text: str) -> str {
     text = re.sub(r'<invoke name="([^"]+)">', r'<function=\1>', text);
     text = text.replace("</invoke>", "</function>");
-    return re.sub(r'<parameter name="([^"]+)">', r'<parameter=\1>\n', text);
+    text = re.sub(r'<parameter name="([^"]+)">', r'<parameter=\1>\n', text);
+    # An API model sometimes closes a call with </tool_call> and leaves out </function>; close it, so the call runs and the
+    # logged reply (a training sample) is in the exact format the system message asks for.
+    return re.sub(r'(<function=[^>\s]+>(?:(?!</function>|<function=).)*?)\s*</tool_call>', '\\1\n</function>\n</tool_call>', text, flags=re.S);
 }
 
 def complete(server: str, prompt: str, max_tokens: int, temperature: float = 0.2, dry: bool = False) -> dict {

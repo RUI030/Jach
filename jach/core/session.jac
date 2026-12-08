@@ -5,8 +5,8 @@ import from log { RunLog }
 import from tools { READS, CHANGES, RUNS, PLANS, PHASE_TOOLS, schemas_for, run_tool }
 import from planning { add_task, drop_task, plan_problems, status_text, tests_problems }
 import from commands { run_suite }
-import from check { jac_version, missing_bodies }
-import from model { render, complete, parse_calls, is_repeating }
+import from check { jac_version, missing_bodies, probe_rejects_declaration }
+import from model { render, complete, parse_calls, is_repeating, reference_text }
 import from browse { run_actions }
 import from knowledge { skill_list, reserved_text, section_text }
 import from brief { brief_card }
@@ -14,6 +14,7 @@ import from brief { brief_card }
 """The system text the harness adds after the tool list the chat template renders."""
 def system_text(version: str, phase: str = "task") -> str {
     goal = {"plan": "You plan a Jac web app with Jac {version}: declare what it needs, then cut the work into tasks. Write no bodies. "
+                    + declare_note()
                     + "Each task is later built in a fresh session that sees only its task card and the project files, so each task's goal and each declaration's description must be enough on their own.",
             "tests": "You write the unit tests of a Jac web app with Jac {version}, before any function body exists. "
                      + "The tests are frozen after this phase, and each task is built until its tests pass, so test what each description promises. "
@@ -32,6 +33,21 @@ def system_text(version: str, phase: str = "task") -> str {
         + skill_list() + "\n\n"
         + (pitfalls_text() + "\n\n" if not TUNED else "")
         + reserved_text() + ". This list comes from the installed compiler and wins over any guide.";
+}
+
+glob DECLARE: list[str] = [];
+
+"""How to write a declaration that a later task implements. Jac 0.40 rejects a body-less declaration (E2087), and a type error
+stops `jac run`, so the declaration carries `# jac:ignore[E2087]` until its task writes the body. Probed once on the installed compiler;
+empty on a version that accepts the plain declaration."""
+def declare_note -> str {
+    if not DECLARE {
+        DECLARE.append("Declare a function a later task implements as `def:pub name(arg: T) -> R;  # jac:ignore[E2087]` "
+                       + "(this Jac rejects a declaration without a body otherwise), and a walker ability the same way: `can visit with Item entry;  # jac:ignore[E2087]`. "
+                       + "The task that implements it replaces that line with the body. "
+                       if probe_rejects_declaration() else "");
+    }
+    return DECLARE[0];
 }
 
 """How the model should use the guides: a model trained on this Jac version reads them when it needs to;
@@ -182,7 +198,7 @@ walker Session {
             bare = missing_bodies(self.project_dir, self.implements);
             if bare {
                 return {"status": "failed", "target": "step", "code": "NO-BODY", "message": f"no body: {', '.join(bare)}",
-                        "text": f"failed: still declared without a body: {', '.join(bare)}. Write each body in place of the `;`."};
+                        "text": f"failed: still declared without a body: {', '.join(bare)}. Write each body in place of the `;`" + (" and drop its `# jac:ignore[E2087]`." if declare_note() else ".")};
             }
         }
         if call["tool"] in ["read", "write"] and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
@@ -315,7 +331,10 @@ walker Session {
                 } elif teacher_left == 0 { reason = "teacher"; }
             }
             # The server's count, or about four characters a token when the server does not count (a Claude teacher).
-            if not reason and max(out["prompt_tokens"], len(prompt) // 4) >= STEP_TOKENS { reason = "step-tokens"; }
+            # The preloaded reference (JACH_REFERENCE) is a fixed preamble dropped at training time: it does not count against the budget.
+            # prompt_tokens is left out when a reference is loaded: an API counts it in, and cached input makes the figure unreliable anyway.
+            work_chars = len(prompt) - len(reference_text());
+            if not reason and max(0 if reference_text() else out["prompt_tokens"], work_chars // 4) >= STEP_TOKENS { reason = "step-tokens"; }
             if reason and reason != "teacher" and self.teacher and rounds < TEACHER_ROUNDS {
                 rounds += 1;
                 teacher_left = TEACHER_REPLIES;

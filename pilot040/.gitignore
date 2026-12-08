@@ -1,0 +1,8 @@
+# runtime state of the pilot
+lanes/
+logs/
+shots/
+test.lock
+# tester-only material: never in the harness repo, so no run can read it
+rebuild/**/acceptance.md
+rebuild/handoff-full.md
