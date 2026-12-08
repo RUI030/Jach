@@ -1,6 +1,6 @@
 # jach console
 
-A web console for the harness, written in Jac 0.36.1 (decision 0011). It reads `runs/` and `jach/tasks/` and shows every project, and it can start, resume, change and stop runs.
+A web console for the harness, written in Jac 0.36.1 (decision 0011). It reads `runs/` and `jach/tasks/` and shows every project, and it can start, resume, change and stop runs. The console and the harness run on Jac 0.36.1; the apps a run builds use Jac 0.40 (`jach/core/jacbin.jac`: found at `~/miniforge3/envs/jac040/bin/jac`, or set `JACH_JAC`), since 0.36 has full-stack bugs.
 
 ## Run it
 

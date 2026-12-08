@@ -4,6 +4,7 @@
 Settings (environment): JACH_MODEL_SERVER (a llama-server address, or another model spec from llm.jac: anthropic:<model>, openai:<model>, claude-cli:<model>, codex-cli), JACH_PORT, JACH_PLAN=1 (plan first when the spec has no task list),
 JACH_PROJECT=<project folder> (a git project, see gitproj.jac: the run works on its own branch and worktree, commits the scaffold, the tests and each passed task, and merges into the project when it passes),
 JACH_RESUME=<run dir> (continue that run's project and task list),
+JACH_JAC=<path to a jac> (the Jac that builds the app; default Jac 0.40, `path` for the one on PATH; see jacbin.jac),
 JACH_LEFTOVER=skip (in a git project a new build or change request first finishes the newest run that stopped before reaching main; skip leaves it),
 JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
@@ -22,6 +23,7 @@ import from commands { run_suite }
 import from review { review }
 import from runner { run_project, MAX_ATTEMPTS }
 import from session { MAX_FAILURES, MAX_TURNS, STEP_TOKENS }
+import from jacbin { use_app_jac }
 import from gitproj { start_run, commit, finish_run, main_has_app, main_run, leftover }
 
 """The project's name: in a git project the title in .jach/spec.json, else the first build's title carried by the base spec."""
@@ -34,6 +36,9 @@ def project_title(gproj: str, base_spec: dict) -> str {
 with entry {
     # One line at a time, so a launch's log shows the run as it goes (jac run otherwise buffers a redirected stdout).
     sys.stdout.reconfigure(line_buffering=True);
+    # The harness re-runs itself (a leftover run) with its own Jac; every other `jac` it starts is the app Jac (jacbin.jac).
+    if not os.environ.get("JACH_HARNESS_JAC", "") { os.environ["JACH_HARNESS_JAC"] = shutil.which("jac") or "jac"; }
+    print(use_app_jac());
     here_dir = os.path.dirname(os.path.abspath(__file__));
     repo = os.path.dirname(os.path.dirname(here_dir));
     resume = os.environ.get("JACH_RESUME", "");
@@ -48,7 +53,7 @@ with entry {
         print(f"leftover: run {left_id} stopped before reaching main; finishing it first (JACH_LEFTOVER=skip to leave it)");
         env: dict[str, str] = dict(os.environ);
         env["JACH_RESUME"] = left;
-        subprocess.run(["jac", "run", here_dir + "/cli.jac", left + "/spec.json"], env=env);
+        subprocess.run([os.environ["JACH_HARNESS_JAC"], "run", here_dir + "/cli.jac", left + "/spec.json"], env=env);
         if main_run(gproj) != left_id {
             print(f"the leftover run {left_id} did not reach main; this request was not started");
             sys.exit(1);
