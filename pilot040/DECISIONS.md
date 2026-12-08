@@ -85,3 +85,11 @@ the whole app. A whole-app review cannot fit in a task-sized budget. `JACH_REVIE
 now applies to the review phase only; tasks keep 32000.
 Sol medium vs low (6 apps): medium went further in 4 (SchemaDraw T05 vs T01, Planner REVIEW vs T02, LogicSim REVIEW vs
 T05, FlowBuilder T03 vs T01), lower in 2 (MoneyTrack T02 vs T08, FormBuilder T02 vs T04).
+
+## 2026-12-07 22:00 — Manual spot checks of passed apps (finding, no change yet)
+Ran sample checks from the hidden acceptance.md in a real browser (Playwright, scratchpad spot/): Sonnet MoneyTrack 8/8,
+Opus MoneyTrack 8/8, Sol-medium Planner 11/11 (auth: wrong password, logged-out redirect, signup of a taken name,
+per-user isolation; core data and views). Found a Jac 0.40.2 client-runtime bug: `f"{n:02d}"` in client code pads with
+spaces, not zeros (jac_prelude.js `format` reads "02" as width only), so Planner shows "9: 0" / "12: 0". Not the model's
+fault; tests and browser actions miss it. acceptance.md passwords like `alice-pass-1` break Jac's default policy
+(password may not contain the username): use another password when grading.
