@@ -6,7 +6,7 @@ JACH_PROJECT=<project folder> (a git project, see gitproj.jac: the run works on 
 JACH_RESUME=<run dir> (continue that run's project and task list),
 JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
-JACH_ATTEMPTS (sessions per task, default 2), JACH_TEACHER=<model server URL or model spec> (where the student would stall, that model writes the next replies until one passes a check; tools/teacher_server.py serves Codex or a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TEMPERATURE (default 0.6; 0.7 after a failed reply), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls), JACH_MAX_TURNS / JACH_MAX_FAILURES / JACH_STEP_TOKENS (session limits, default 40 / 5 / 32000)."""
+JACH_ATTEMPTS (sessions per task, default 2), JACH_MODE=single (one session works through the tasks; default fresh, a session per task), JACH_MAX_IMPLEMENTS (functions per task in a plan, default 4), JACH_TEACHER=<model server URL or model spec> (where the student would stall, that model writes the next replies until one passes a check; tools/teacher_server.py serves Codex or a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TEMPERATURE (default 0.6; 0.7 after a failed reply), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls), JACH_MAX_TURNS / JACH_MAX_FAILURES / JACH_STEP_TOKENS (session limits, default 40 / 5 / 32000)."""
 import os;
 import json;
 import sys;
@@ -19,7 +19,7 @@ import from admin { takeover }
 import from check { jac_version, project_files, test_blocks }
 import from commands { run_suite }
 import from review { review }
-import from runner { run_project, MAX_ATTEMPTS }
+import from runner { run_project, MAX_ATTEMPTS, MODE }
 import from session { MAX_FAILURES, MAX_TURNS, STEP_TOKENS }
 import from gitproj { start_run, commit, finish_run, main_has_app }
 
@@ -113,7 +113,7 @@ with entry {
     if gproj { opts["commit"] = lambda (title: str, body: str) -> str { return commit(project_dir, title, run_id, server, body); }; }
 
     log = RunLog(run_dir=run_dir);
-    log.meta({"run": run_id, "jac": jac_version(), "model_server": server, "limits": {"failures": MAX_FAILURES, "turns": MAX_TURNS, "step_tokens": STEP_TOKENS, "attempts": MAX_ATTEMPTS}, "fold": "failures-only"});
+    log.meta({"run": run_id, "jac": jac_version(), "model_server": server, "limits": {"failures": MAX_FAILURES, "turns": MAX_TURNS, "step_tokens": STEP_TOKENS, "attempts": MAX_ATTEMPTS}, "fold": "failures-only", "mode": MODE});
     log.event("run", "harness", {"requirement": spec["goal"], "task_spec": spec["id"],
               "settings": {"teacher": opts["teacher"], "tuned": os.environ.get("JACH_TUNED", "0") == "1", "plan": opts["plan"], "resume": resume, "dry": opts["dry"], "browser_feedback": opts["feedback"]}});
     print(f"run {run_id}");

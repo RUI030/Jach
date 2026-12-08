@@ -28,12 +28,14 @@ model_for() {  # $1 = lane, $2 = level
     luna)   echo codex-cli:gpt-6-luna ;;
     solcmp) echo codex-cli:gpt-6-sol ;;  # Sol in the cross-model comparison, on its own lane
     solfix|solmed) echo codex-cli:gpt-6-sol ;;  # Sol after the 2026-12-07 fixes: solfix at low effort, solmed at medium
+    solfresh|solsingle) echo codex-cli:gpt-6-sol ;;  # Sol low, task-size limit; solsingle runs JACH_MODE=single (DECISIONS 2026-12-08)
     opus)   echo claude-cli:opus ;;      # one model for every level, for model-vs-model comparisons
     sonnet) echo claude-cli:sonnet ;;   # Sol takes over where Luna stalls (JACH_TEACHER below)
   esac
 }
 teacher_for() { case "$1" in luna) echo codex-cli:gpt-6-sol ;; *) echo "" ;; esac; }
 EFFORT=low; [ "$LANE" = solmed ] && EFFORT=medium
+MODE=fresh; [ "$LANE" = solsingle ] && MODE=single
 for SPEC in "$@"; do
   # A run directory instead of a spec: resume that run (its project and task list) instead of starting fresh.
   RESUME=""
@@ -46,7 +48,7 @@ for SPEC in "$@"; do
   echo "[$(date +%T)] $LANE start $ID level=$LEVEL model=$MODEL${RESUME:+ resume=$(basename "$RESUME")}" | tee -a "$HERE/logs/progress.log"
   t0=$(date +%s)
   ( cd "$REPO" && env $LIMITS ${RESUME:+JACH_RESUME=$RESUME} PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
-      JACH_MODEL_SERVER="$MODEL" JACH_CODEX_EFFORT="$EFFORT" JACH_PORT="$PORT" JACH_PLAN=1 JACH_TUNED=1 \
+      JACH_MODEL_SERVER="$MODEL" JACH_CODEX_EFFORT="$EFFORT" JACH_MODE="$MODE" JACH_PORT="$PORT" JACH_PLAN=1 JACH_TUNED=1 \
       JACH_REFERENCE="$HERE/reference_block.md" JACH_TEST_LOCK="$TEST_LOCK" JACH_RUN_TAG="$LANE" \
       JACH_SHOTS="$HERE/shots/$LANE/$ID" JACH_TEACHER="$(teacher_for "$LANE")" \
       timeout 7200 "$JAC036" run jach/core/cli.jac "$SPEC" ) > "$HERE/logs/$LANE-$ID${RESUME:+-resume}.log" 2>&1

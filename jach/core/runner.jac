@@ -7,13 +7,14 @@ import from log { RunLog }
 import from session { Session }
 import from tools { run_tool }
 import from check { missing_bodies, entry_of, open_endpoints, test_blocks }
-import from planning { assign_tests, named_in }
+import from planning { assign_tests, named_in, MAX_IMPLEMENTS }
 import from commands { run_suite }
 import from browse { run_actions }
 import from admin { takeover, snapshot }
 import from coverage { requirement_items, items_text }
 
 glob CONVENTION_ROW = "the server keeps Jac conventions: a login-only endpoint takes no user name as a parameter, no endpoint returns a node (return a view obj), and the scaffold's ping demo is gone";
+glob MODE = os.environ.get("JACH_MODE", "fresh");  # setting: fresh (a fresh session per task) or single (one session works through the tasks; pilot040 DECISIONS 2026-12-08)
 glob MAX_ATTEMPTS = int(os.environ.get("JACH_ATTEMPTS", "2"));  # setting: fresh sessions per task before it counts as stalled
 
 """Files whose text differs between two snapshots."""
@@ -107,11 +108,12 @@ def plan_intro(spec: dict) -> str {
             + "A read or update one hop from root is a `def:pub`; one that goes further, such as a post's comments, is a `walker:pub` whose abilities you declare without bodies, such as `can collect with Post entry;`. Keep the code that is already there.\n");
     }
     return (head
-        + "2. Call add_task once per task. A task delivers one or more of the new actions above; in implements, name the functions it gives bodies to and the existing functions it changes, such as the page component. Add a task only after the tasks it depends on, and give no task an action listed before an action of an earlier task. "
-        + "Cut by feature: a task is one thing the user can see and use, such as a form, a table or a toggle, with its server functions and its page part. "
-        + "When a feature has much logic that needs no page, such as game rules or calculations, that logic can be a task of its own, proven by its tests. "
-        + "Every task needs a proof: an action, or a server function that gets tests.\n"
-        + "3. Call submit. It checks the declarations, that every function without a body is in exactly one task, and that every new action is in exactly one task.");
+        + "2. Call add_task once per task. Keep tasks small: one visible piece, such as a form, a table or a toggle, or one piece of logic, such as game rules or a calculation; about 10 turns of work, "
+        + f"and at most {MAX_IMPLEMENTS} functions in implements. In implements, name the functions it gives bodies to and the existing functions it changes, such as the page component. "
+        + "A feature with server functions and a page part is often two tasks: the server functions first, then the page part. Add a task only after the tasks it depends on, and give no task an action listed before an action of an earlier task. "
+        + "Every task needs a proof, and it need not be its own browser action: a server function it implements (the Tests phase writes its tests), "
+        + "or, for a page part, a browser action of a later task that depends on it. Each new action above belongs to exactly one task.\n"
+        + f"3. Call submit. It checks the declarations, that every function without a body is in exactly one task, that no task implements more than {MAX_IMPLEMENTS}, that every task has a proof, and that every new action is in exactly one task.");
 }
 
 """The card of the Tests session: what to test, where, and when it is done."""
@@ -147,6 +149,27 @@ def tests_intro(spec: dict, required: list[str], retired: list[str] = []) -> str
         + f"  4. each of these is called in at least one test: {', '.join(required)}\n"
         + "  5. they still have no bodies\n"
         + "  6. every test fails now: with no bodies written, a test that passes tests nothing");
+}
+
+"""Single mode: what a finished task left, as the line the next card starts with: what was built, the files and functions it changed, its tests."""
+def task_summary(t: Task, changed: list[str], where: str = "") -> str {
+    s = f"Task {t.tid} ({t.title}) is done" + (f" {where}" if where else "") + ". ";
+    s += "Files changed: " + (", ".join(changed) if changed else "none") + ". ";
+    if t.implements { s += "Functions written or changed: " + ", ".join(t.implements) + ". "; }
+    if t.tests { s += "Its tests pass: " + "; ".join([f'"{n}"' for n in t.tests]) + ". "; }
+    if t.actions { s += "Its browser actions pass: " + ", ".join([a["name"] for a in t.actions]) + "."; }
+    return s.strip();
+}
+
+"""Single mode: a passed task folded for the rest of the conversation: its card, then the reply that passed submit and its result."""
+def folded_task(card: str, turns: list[dict]) -> list[dict] {
+    out: list[dict] = [{"role": "user", "content": card}];
+    ok = [x for x in turns if x["call"] and x["tool"] == "submit" and x["status"] == "ok"];
+    if ok {
+        out.append({"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {"name": "submit", "arguments": ok[-1]["args"]}}]});
+        out.append({"role": "tool", "content": ok[-1]["result"]});
+    }
+    return out;
 }
 
 """The harness's own check that a task is done, used on resume: submit's checks, bodies, browser actions."""
@@ -246,6 +269,12 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
     }
     save_tasks(run_dir, tasks);
     requirement = (f"{spec['base_goal']}\n\nChange request: {spec['goal']}" if change else spec["goal"]) if len(tasks) > 1 or change else "";
+    # Single mode: one conversation (session SINGLE) takes the tasks in order. A passed task folds to its card and its passing
+    # submit; the next card starts with a summary of it. A task the conversation stalls on is retried in fresh sessions as in
+    # fresh mode, and the conversation goes on with a summary of what that session did.
+    convo: list[dict] = [];
+    note = "";
+    replies = 0;
     while True {
         done = [t for t in tasks if t.status == "passed"];
         ready = [t for t in tasks if t.status == "pending" and all([d in [x.tid for x in done] for d in t.depends_on])];
@@ -255,21 +284,32 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         bare = missing_bodies(project_dir, t.implements);
         attempts: list[dict] = [];
         card = "";
+        start = snapshot(project_dir);
         while t.attempts < MAX_ATTEMPTS {
             t.attempts += 1;
             t +>:Has:+> Step(kind="task");
             before = snapshot(project_dir);
-            w = t spawn Session(server=server, log=log, project_dir=project_dir, sid=f"{t.tid}-{t.attempts}",
-                                intro=task_intro(t, requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order), actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] and t.actions else []),
+            # Single mode: the first attempt is a turn of the shared conversation; a retry is a fresh session.
+            single = MODE == "single" and t.attempts == 1;
+            intro = task_intro(t, "" if (single and convo) else requirement, done, attempts, bare, entry_of(project_dir), opts["feedback"], order);
+            w = t spawn Session(server=server, log=log, project_dir=project_dir, sid=("SINGLE" if single else f"{t.tid}-{t.attempts}"),
+                                intro=((note + "\n\nNext task.\n\n" if note else "") + intro if single else intro),
+                                history=(list(convo) if single else []), n=(replies if single else 0), n0=(replies if single else 0),
+                                actions=(in_order(t.actions + [a for d in done for a in d.actions], order) if opts["feedback"] and t.actions else []),
                                 tests=t.tests, frozen=frozen,
                                 dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
-            turns += w.n;
+            turns += w.n - w.n0;
+            if single { replies = w.n; }
             card = w.card;
-            if w.outcome == "passed" { t.status = "passed"; break; }
+            if w.outcome == "passed" {
+                t.status = "passed";
+                if single { convo += folded_task(w.card, w.turns); note = ""; }
+                break;
+            }
             # The last failure in the harness's own words: the tool, its error code and message.
             bad = [x for x in w.turns if x["status"] not in ["ok", "not-run"]];
             last = f"{bad[-1]['tool']} {bad[-1]['target']}: {bad[-1]['code']} {bad[-1]['message']}".strip()[:300] if bad else "none";
-            attempts.append({"n": t.attempts, "outcome": w.outcome, "turns": w.n, "changed": changed_files(before, snapshot(project_dir)), "last": last});
+            attempts.append({"n": t.attempts, "outcome": w.outcome, "turns": w.n - w.n0, "changed": changed_files(before, snapshot(project_dir)), "last": last});
             t.status = "pending";
         }
         if t.status != "passed" and opts["admin"] {
@@ -280,7 +320,12 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             t.status = "stalled";
             t.note = "; ".join([f"attempt {a['n']}: {a['outcome']}" for a in attempts]);
         }
-        log.event("task", "harness", {"task": t.tid, "status": t.status, "attempts": t.attempts, "note": t.note});
+        if MODE == "single" and t.status == "passed" {
+            # Passed in the conversation: the summary heads the next card. Passed in a fresh session: the conversation's
+            # stalled turns are dropped, and the summary says where it was done.
+            note = (note + "\n" if note and t.attempts > 1 else "") + task_summary(t, changed_files(start, snapshot(project_dir)), "" if t.attempts == 1 else "(finished in a separate session)");
+        }
+        log.event("task", "harness", {"task": t.tid, "status": t.status, "attempts": t.attempts, "note": t.note, "mode": MODE});
         save_tasks(run_dir, tasks);
         if t.status == "passed" and opts.get("commit") {
             opts["commit"](f"{t.tid}: {t.title}", t.goal + ("\n\nChecks: " + ", ".join([a["name"] for a in t.actions] + t.tests) if t.actions or t.tests else ""));

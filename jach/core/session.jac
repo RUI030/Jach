@@ -121,11 +121,13 @@ walker Session {
     has before_tests: dict = {};  # Tests session: the tests that existed when it began, name to text
     has retired: list[str] = [];  # Tests session: tests the request drops
     has items: int = 0;  # Review session: how many numbered requirement items the coverage answer must cover
+    has history: list[dict] = [];  # single mode: the earlier tasks of the same conversation, each folded to its card and its passing submit
+    has n0: int = 0;  # single mode: replies before this task in the conversation; MAX_TURNS counts this task's replies only
 
     """Build the messages for the next request. Each reply's calls are grouped; calls that did not
     succeed are folded to one line, except those of the newest reply."""
     def view -> list[dict] {
-        msgs: list[dict] = [{"role": "system", "content": self.system}, {"role": "user", "content": self.card}];
+        msgs: list[dict] = [{"role": "system", "content": self.system}] + self.history + [{"role": "user", "content": self.card}];
         self.shown = [];
         groups: list[list[dict]] = [];
         for t in self.turns {
@@ -269,7 +271,7 @@ walker Session {
         rounds = 0;
         reads_left = 0;
         seen: list[str] = [];  # the student's failed calls, as tool|code|message, newest last
-        while self.n < MAX_TURNS {
+        while self.n - self.n0 < MAX_TURNS {
             acting = "teacher" if teacher_left > 0 else "model";
             msgs = self.view();
             prompt = render(self.server, msgs, schemas_for(PHASE_TOOLS[self.phase]));
@@ -373,6 +375,6 @@ walker Session {
             }
         }
         if not self.outcome { here.status = "stalled"; self.outcome = "stalled:max-turns"; }
-        self.log.event("step", "harness", {"status": here.status, "outcome": self.outcome, "turns": self.n, "failures": here.failures});
+        self.log.event("step", "harness", {"status": here.status, "outcome": self.outcome, "turns": self.n - self.n0, "failures": here.failures});
     }
 }
