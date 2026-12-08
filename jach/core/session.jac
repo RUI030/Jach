@@ -76,6 +76,9 @@ glob TUNED = os.environ.get("JACH_TUNED", "0") == "1";  # setting: 1 for a model
 glob MAX_FAILURES = int(os.environ.get("JACH_MAX_FAILURES", "5"));  # setting: failed replies in a row before a session stalls
 glob MAX_TURNS = int(os.environ.get("JACH_MAX_TURNS", "40"));  # setting: replies per session; a large app's tasks may need more
 glob STEP_TOKENS = int(os.environ.get("JACH_STEP_TOKENS", "32000"));  # setting: a step's prompt budget, preloaded reference excluded; match the student model's context
+# The final review goes over the whole app, which does not fit in a task's budget: Opus, Sol (low and medium) all stalled there on
+# step-tokens with every item built (2026-12-07). It gets twice the task budget.
+glob REVIEW_STEP_TOKENS = int(os.environ.get("JACH_REVIEW_STEP_TOKENS", str(2 * STEP_TOKENS)));
 glob TEMPERATURE = float(os.environ.get("JACH_TEMPERATURE", "0.6"));  # setting: at 0.2 JacLLM (1113 adapter) loops inside <think> and never closes it; 0.6 is its README's eval setting
 glob REPLY_TOKENS = 16384;  # one reply; a model that thinks first (JacLLM) used 4096 on thinking alone and was cut off before its call
 glob TEACHER_REPLIES = 6;  # replies with a change, plan or run call a teacher may write in one turn at the wheel; reading is not counted
@@ -354,7 +357,7 @@ walker Session {
             # The preloaded reference (JACH_REFERENCE) is a fixed preamble dropped at training time: it does not count against the budget.
             # prompt_tokens is left out when a reference is loaded: an API counts it in, and cached input makes the figure unreliable anyway.
             work_chars = len(prompt) - len(reference_text());
-            if not reason and max(0 if reference_text() else out["prompt_tokens"], work_chars // 4) >= STEP_TOKENS { reason = "step-tokens"; }
+            if not reason and max(0 if reference_text() else out["prompt_tokens"], work_chars // 4) >= (REVIEW_STEP_TOKENS if self.phase == "review" else STEP_TOKENS) { reason = "step-tokens"; }
             if reason and reason != "teacher" and self.teacher and rounds < TEACHER_ROUNDS {
                 rounds += 1;
                 teacher_left = TEACHER_REPLIES;
