@@ -5,6 +5,8 @@ import re;
 import from check { declared_names, missing_bodies, entry_of, test_blocks, endpoint_names }
 import from commands { run_suite, not_ran_text }
 
+glob MAX_IMPLEMENTS = int(os.environ.get("JACH_MAX_IMPLEMENTS", "4"));  # setting: functions one task may implement (pilot040 DECISIONS 2026-12-08)
+
 """Names in a model's list argument: separated by commas, spaces or new lines."""
 def names_in(text: str) -> list[str] {
     return [n for n in re.split(r"[\s,]+", text.strip()) if n];
@@ -35,9 +37,24 @@ def plan_problems(project_dir: str, tasks: list[dict], actions: list[dict]) -> l
         bare = missing_bodies(project_dir, new);
         out += [f"`{n}` has a body; in Plan declare it only, ending in `;`, so its tests are written before its body" for n in new if n not in bare];
     }
-    # Every task proves itself: by an action, or by the tests the Tests phase writes for a server endpoint it implements.
-    out += [f"task {t['id']} has nothing that proves it works: give it an action, or put its work into the task whose action uses it"
-            for t in tasks if not t.get("done") and not t["actions"] and not [n for n in t["implements"] if n in ends]];
+    # Small tasks: a task that implements many functions takes many turns and often stalls (55 Sol runs: median 2 functions
+    # for a first-try pass, 4 for a retry or stall).
+    for t in tasks {
+        if not t.get("done") and len(t["implements"]) > MAX_IMPLEMENTS {
+            out.append(f"task {t['id']} implements {len(t['implements'])} functions ({', '.join(t['implements'])}); a task implements at most {MAX_IMPLEMENTS}. "
+                + f"Split it: call add_task with id {t['id']} keeping at most {MAX_IMPLEMENTS} of them, and add tasks after it for the rest, "
+                + "such as one task for a feature's server functions (its tests prove it) and one for its page part");
+        }
+    }
+    # Every task proves itself: by an action, by the tests the Tests phase writes for a server endpoint it implements,
+    # or, for a page part, by the action of a later task that depends on it.
+    for t in tasks {
+        if t.get("done") or t["actions"] or [n for n in t["implements"] if n in ends] { continue; }
+        if not [x for x in tasks if x["actions"] and t["id"] in needs_of(tasks, x["id"])] {
+            out.append(f"task {t['id']} has nothing that proves it works: give it a server function (its tests prove it), "
+                + "or make a later task that has a browser action depend on it, so that action covers this task's page part");
+        }
+    }
     ids = [t["id"] for t in tasks];
     at: list[int] = [];
     for a in actions {
@@ -55,6 +72,20 @@ def plan_problems(project_dir: str, tasks: list[dict], actions: list[dict]) -> l
         at.append(-1);
     }
 
+    return out;
+}
+
+"""Every task the given task depends on, directly or through others."""
+def needs_of(tasks: list[dict], tid: str) -> list[str] {
+    by_id = {t["id"]: t for t in tasks};
+    out: list[str] = [];
+    todo = list(by_id[tid]["depends_on"]) if tid in by_id else [];
+    while todo {
+        d = todo.pop();
+        if d in out or d not in by_id { continue; }
+        out.append(d);
+        todo += by_id[d]["depends_on"];
+    }
     return out;
 }
 
