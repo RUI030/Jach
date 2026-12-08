@@ -1,4 +1,5 @@
 """The small model: exact prompt rendering, raw completion, our own tool-call parser (decision 0011)."""
+import os;
 import json;
 import re;
 import time;
@@ -32,7 +33,12 @@ def post(url: str, body: dict) -> dict {
 command-line model, see llm.jac) gets the same Qwen-style transcript rendered here, and continues it as its assistant."""
 def render(server: str, messages: list[dict], tools: list[dict]) -> str {
     if spec_kind(server) != "llama" { return render_local(messages, tools); }
-    return post(server + "/apply-template", {"messages": messages, "tools": tools})["prompt"];
+    prompt = post(server + "/apply-template", {"messages": messages, "tools": tools})["prompt"];
+    # JACH_THINK=0: a template that opens the reply with <think> gets an empty think block, so the model answers at once.
+    if os.environ.get("JACH_THINK", "1") == "0" and prompt.rstrip().endswith("<think>") {
+        prompt = prompt.rstrip() + "\n\n</think>\n\n";
+    }
+    return prompt;
 }
 
 """One tool call in the Qwen XML form the parser reads."""

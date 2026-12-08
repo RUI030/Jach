@@ -9,6 +9,7 @@ import hashlib;
 import json;
 import from urllib.request { urlopen, Request }
 import from testlock { test_lock }
+import from typing { Any }
 
 """Run a command in `cwd`. A `jac browse` call gets its own browser session per app copy, so runs in parallel do not share a browser."""
 glob BROWSER: dict = {"who": ""};
@@ -319,9 +320,11 @@ def start_server(cmd: list[str], project_dir: str, port: int, logf: any) -> any 
 }
 
 """Wait until `url` returns 200, up to 3 minutes."""
-def wait_ready(url: str) -> bool {
+def wait_ready(url: str, proc: Any = None) -> bool {
     for i in range(90) {
         if http_status(url) == 200 { return True; }
+        # A server that has exited will not become ready: report now, not after 180 s (g2048 run, 2026-11-19).
+        if proc is not None and proc.poll() is not None { return False; }
         time.sleep(2);
     }
     return False;
@@ -360,7 +363,7 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
         logf = open(os.path.join(project_dir, ".jach-server.log"), "a");
         srv: dict = {"server": start_server(cmd, project_dir, port, logf), "cmd": cmd, "port": port, "logf": logf, "ready": ready_path};
         try {
-            if not wait_ready(base + ready_path) {
+            if not wait_ready(base + ready_path, srv["server"]) {
                 errs = server_errors(project_dir);
                 shutil.rmtree(project_dir, ignore_errors=True);
                 return results + [{"name": a["name"], "status": "failed", "message": f"the app did not start: {ready_path} never returned 200", "text": errs.strip()} for a in group];
@@ -392,7 +395,8 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
             }
             close_browsers(project_dir, group);
         } finally {
-            os.killpg(srv["server"].pid, signal.SIGTERM);
+            # The server may have exited already (a broken app); then there is nothing to stop.
+            try { os.killpg(srv["server"].pid, signal.SIGTERM); } except ProcessLookupError { }
             logf.close();
             time.sleep(2);
         }

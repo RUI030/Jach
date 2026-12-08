@@ -58,7 +58,49 @@ def run_samples(run_dir: str) -> list[dict] {
                     "actor": "teacher" if e.get("actor") == "teacher" else "student",
                     "prompt": prompts[last_request], "completion": e["raw"], "weight": weight_of(results),
                     "calls": [f"{r['tool']}:{r['status']}" for r in results],
+                    "prompt_tokens": e.get("prompt_tokens", 0), "out_tokens": e.get("out_tokens", 0),
                     "session_outcome": outcome.get(session, ""), "run_e2e": e2e});
+    }
+    return out;
+}
+
+"""The prompt without the header that opens the reply (`<|im_start|>assistant` and what follows it)."""
+def context_of(prompt: str) -> str {
+    i = prompt.rfind("<|im_start|>assistant");
+    return prompt[:i] if i >= 0 else prompt;
+}
+
+"""Multi-turn samples (decision 0012 section 4): consecutive replies of one session become one sample while each
+prompt starts with the one before it. A fold, which reshows an earlier failure as one line, breaks the chain and starts
+a new sample. A sample is a list of segments that concatenate to its text; `train` marks the replies with weight 1.
+Every reply but the last appears as the chat template renders it later, which drops its thinking."""
+def merged_samples(rows: list[dict], limit_tokens: int = 65536) -> list[dict] {
+    chains: list[list[dict]] = [];
+    for r in rows {
+        last = chains[-1][-1] if chains else None;
+        if last is not None and last["session"] == r["session"] and r["prompt"].startswith(context_of(last["prompt"])) {
+            chains[-1].append(r);
+        } else {
+            chains.append([r]);
+        }
+    }
+    out: list[dict] = [];
+    for c in chains {
+        segs: list[dict] = [{"text": context_of(c[0]["prompt"]), "train": False}];
+        for k in range(len(c) - 1) {
+            added = c[k + 1]["prompt"][len(context_of(c[k]["prompt"])):len(context_of(c[k + 1]["prompt"]))];
+            cut = added.find("<|im_end|>") + len("<|im_end|>\n");
+            segs.append({"text": added[:cut], "train": c[k]["weight"] == 1, "id": c[k]["id"], "actor": c[k]["actor"]});
+            segs.append({"text": added[cut:], "train": False});
+        }
+        n = c[-1];
+        segs.append({"text": n["prompt"][len(context_of(n["prompt"])):], "train": False});
+        segs.append({"text": n["completion"] + "<|im_end|>\n", "train": n["weight"] == 1, "id": n["id"], "actor": n["actor"]});
+        # The teacher's server reports no token counts; then estimate from characters (3 per token, on the safe side).
+        tokens = n["prompt_tokens"] + n["out_tokens"] if n["prompt_tokens"] > 0 else len("".join([s["text"] for s in segs])) // 3;
+        out.append({"run": n["run"], "spec": n["spec"], "session": n["session"], "replies": [x["id"] for x in c],
+                    "trained": len([s for s in segs if s["train"]]), "tokens": tokens, "fits": tokens <= limit_tokens,
+                    "segments": [s for s in segs if s["text"]], "session_outcome": n["session_outcome"], "run_e2e": n["run_e2e"]});
     }
     return out;
 }
@@ -67,7 +109,9 @@ with entry {
     for run_dir in [a for a in sys.argv[1:] if os.path.isdir(a)] {
         rows = run_samples(run_dir);
         with open(os.path.join(run_dir, "samples.jsonl"), "w") as f { for r in rows { f.write(json.dumps(r) + "\n"); } }
+        merged = merged_samples(rows);
+        with open(os.path.join(run_dir, "samples_merged.jsonl"), "w") as f { for m in merged { f.write(json.dumps(m) + "\n"); } }
         trained = [r for r in rows if r["weight"] == 1];
-        print(f"{run_dir}: {len(rows)} samples, {len(trained)} with weight 1, {len([r for r in rows if r['actor'] == 'teacher'])} by a teacher, e2e {rows[0]['run_e2e'] if rows else '-'}");
+        print(f"{run_dir}: {len(rows)} samples, {len(trained)} with weight 1, {len([r for r in rows if r['actor'] == 'teacher'])} by a teacher, {len(merged)} merged, e2e {rows[0]['run_e2e'] if rows else '-'}");
     }
 }

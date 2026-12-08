@@ -6,7 +6,7 @@ import from tree { Project, Feature, Task, Step, Has }
 import from log { RunLog }
 import from session { Session }
 import from tools { run_tool }
-import from check { missing_bodies, entry_of, open_endpoints, test_blocks }
+import from check { missing_bodies, entry_of, open_endpoints, test_blocks, endpoint_names }
 import from planning { assign_tests, named_in }
 import from commands { run_suite }
 import from browse { run_actions }
@@ -197,6 +197,8 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
         f +>:Has:+> pt;
         pt +>:Has:+> Step(kind="plan");
         new = spec.get("new_actions", order);
+        # The testable functions that exist before Plan: the ones Plan adds must come without bodies (planning.plan_problems).
+        with open(os.path.join(project_dir, ".jach-before-plan"), "w") as fb { fb.write("\n".join(endpoint_names(project_dir))); }
         refresh_brief(project_dir, run_dir, spec, spec.get("base_tasks", []));
         w = pt spawn Session(server=server, log=log, project_dir=project_dir, sid="PLAN", phase="plan", intro=plan_intro(spec),
                              actions=[a for a in spec["actions"] if a["name"] in new], tasks=[dict(r) for r in spec.get("base_tasks", [])], dry=opts["dry"], port=port, teacher=opts.get("teacher", ""));
@@ -282,6 +284,13 @@ def run_project(spec: dict, project_dir: str, run_dir: str, log: RunLog, server:
             turns += w.n;
             card = w.card;
             if w.outcome == "passed" { t.status = "passed"; break; }
+            # Status comes from checks, not from who pressed submit: a session can stall right after the edit that
+            # fixed the task (level3-booking: the teacher's last allowed reply fixed the page, then the round ended).
+            if task_passes(project_dir, t, port, in_order(t.actions + [a for d in done for a in d.actions], order)) {
+                t.status = "passed";
+                t.note = f"passed the checks after attempt {t.attempts} ended ({w.outcome})";
+                break;
+            }
             # The last failure in the harness's own words: the tool, its error code and message.
             bad = [x for x in w.turns if x["status"] not in ["ok", "not-run"]];
             last = f"{bad[-1]['tool']} {bad[-1]['target']}: {bad[-1]['code']} {bad[-1]['message']}".strip()[:300] if bad else "none";
