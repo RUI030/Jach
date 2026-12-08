@@ -55,13 +55,14 @@ A project made with New project is a git repository in `~/jach-projects/<id>/` (
 
 | Path | Contents | In git |
 |---|---|---|
+| `JACH.md` | the project's overview every session's card starts with: requirements, Notes (yours to edit), Status and Map (rewritten by the harness; decision 0017) | yes |
 | `.jach/spec.json` | the requirement and browser checks; every edit in the console is a commit | yes |
 | `.jach/changes/<name>.json` | change requests | yes |
 | `.jach/plan.json`, `.jach/main.json`, `.jach/history.md` | the task list of the build on main, the run that built it, one line per merged run | yes |
 | `.jach/runs/<run>/` | each run's logs (`events.jsonl`, prompts, `tasks.json`) and a `project` link to its worktree | no |
 | `.jach/worktrees/<run>/` | where each run works | no |
 
-A run (`JACH_PROJECT=<folder>`, see `jach/core/gitproj.jac`) works on its own branch `jach/run-<id>` in its own worktree, so it never touches the files open in the project folder. The scaffold, the tests and each task that passes are one commit each (`Jach-Run` and `Jach-Model` in the message). A run that passes is merged into the project's checked-out branch and recorded in `.jach/`; one that does not stays on its branch. A change request branches from the branch of the run it changes. A project built on main changes only through change requests. A run that passed but could not be merged (your own uncommitted changes were in the way) shows Merge into main in the History tab. Merges use your git identity, or `jach` when git has none. The browser checks need a Chrome the project folder can find: a system Chrome, Playwright's in `~/.cache/ms-playwright`, or `JACBROWSER_CHROME` set for the console. The project page shows the folder (Open folder in VS Code) and a History tab with the commits and the run branches not merged. Projects made before this keep `jach/tasks/user/` and `runs/`.
+A run (`JACH_PROJECT=<folder>`, see `jach/core/gitproj.jac`) works on its own branch `jach/run-<id>` in its own worktree, so it never touches the files open in the project folder. The scaffold, the tests and each task that passes are one commit each (`Jach-Run` and `Jach-Model` in the message). A run that passes is merged into the project's checked-out branch and recorded in `.jach/`; one that does not stays on its branch. A change request branches from the branch of the run it changes. A new run or change request first finishes the newest run that stopped before reaching main, if there is one (`JACH_LEFTOVER=skip` leaves it). A project built on main changes only through change requests. A run that passed but could not be merged (your own uncommitted changes were in the way) shows Merge into main in the History tab. Merges use your git identity, or `jach` when git has none. The browser checks need a Chrome the project folder can find: a system Chrome, Playwright's in `~/.cache/ms-playwright`, or `JACBROWSER_CHROME` set for the console. The project page shows the folder (Open folder in VS Code) and a History tab with the commits and the run branches not merged. Projects made before this keep `jach/tasks/user/` and `runs/`.
 
 ## Models
 
