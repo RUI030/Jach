@@ -11,7 +11,7 @@ import from planning { assign_tests, named_in, MAX_IMPLEMENTS }
 import from commands { run_suite }
 import from browse { run_actions }
 import from admin { takeover, snapshot }
-import from brief { write_brief }
+import from brief { write_brief, due as brief_due }
 import from coverage { requirement_items, items_text }
 
 glob CONVENTION_ROW = "the server keeps Jac conventions: a login-only endpoint takes no user name as a parameter, no endpoint returns a node (return a view obj), and the scaffold's ping demo is gone";
@@ -200,6 +200,8 @@ def task_rows(tasks: list[Task]) -> list[dict] {
 def refresh_brief(project_dir: str, run_dir: str, spec: dict, rows: list[dict], live: bool = True) {
     hist = os.path.join(project_dir, ".jach", "history.md");
     run_id: str = run_dir.rstrip("/").split("/")[-1] if live else "";
+    # Before a session it is rewritten when JACH_BRIEF_REFRESH says so; at the end of a run, always.
+    if live and not brief_due(project_dir) { return; }
     write_brief(project_dir, spec, rows, open(hist).read() if os.path.isfile(hist) else "", run_id);
 }
 

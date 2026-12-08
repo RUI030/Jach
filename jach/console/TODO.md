@@ -32,7 +32,7 @@ State at handoff: everything up to 7727c16 is on `origin/console` and `origin/ma
 
 ## Done since the handoff (2026-12-07)
 
-- **Re-entry** (docs/decisions/0017-re-entry-jach-md.md): every project has a `JACH.md` (title and requirements, Notes kept, Status and Map rewritten by the harness before every session) at the head of each card; in a git project a new build or change request first finishes the newest leftover run (`gitproj.leftover`, `JACH_LEFTOVER=skip` to leave it).
+- **Re-entry** (docs/decisions/0017-re-entry-jach-md.md): every project has a `JACH.md` (title and requirements, Notes kept, Status and Map rewritten by the harness; the Map comes from the Jac compiler with signatures and who uses what, cached by commit, rewritten per `JACH_BRIEF_REFRESH`, default on each new commit) at the head of each card; in a git project a new build or change request first finishes the newest leftover run (`gitproj.leftover`, `JACH_LEFTOVER=skip` to leave it).
 - Ideas not done: show JACH.md on the project page (today only through the file tree); let the assistant read and edit Notes.
 
 ## Known problems

@@ -3,7 +3,10 @@ is the app Jac, put first on PATH through a small wrapper. The default is Jac 0.
 the apps it builds.
 
   JACH_JAC=<path to a jac>   use that one
-  JACH_JAC=path              use whatever `jac` is on PATH (no wrapper)"""
+  JACH_JAC=path              use whatever `jac` is on PATH (no wrapper)
+
+An app keeps the Jac it was built with: when the project to change or resume already has a jac.toml whose `jac-version`
+pins another version (an app made with Jac 0.36), the Jac on PATH builds it, as 0.40 does not read a 0.36 jac.toml."""
 import os;
 import pwd;
 import shutil;
@@ -23,10 +26,34 @@ def version_of(path: str) -> str {
     } except Exception { return ""; }
 }
 
+"""The Jac version an existing app's jac.toml pins (`jac-version = "==0.36.1"` gives 0.36.1); empty when there is none."""
+def pinned_version(project_dir: str) -> str {
+    path = os.path.join(project_dir, "jac.toml");
+    if not project_dir or not os.path.isfile(path) { return ""; }
+    for line in open(path).read().split("\n") {
+        (key, _, value) = line.partition("=");
+        if key.strip() == "jac-version" { return value.strip().strip('"').lstrip("=~^<> "); }
+    }
+    return "";
+}
+
+"""The app this run works on, when it exists already: the project of JACH_PROJECT, or the app of JACH_BASE or JACH_RESUME."""
+def existing_app -> str {
+    for key in ["JACH_RESUME", "JACH_BASE"] {
+        run = os.environ.get(key, "");
+        if run and os.path.isfile(os.path.join(run, "project", "jac.toml")) { return os.path.join(run, "project"); }
+    }
+    return os.environ.get("JACH_PROJECT", "");
+}
+
 """Put the app Jac first on PATH for this process and everything it starts. Returns a line saying which Jac it is."""
 def use_app_jac -> str {
     want = os.environ.get("JACH_JAC", "");
     if want == "path" { return "app jac: the one on PATH, " + version_of("jac"); }
+    pinned = pinned_version(existing_app());
+    if not want and pinned and not pinned.startswith("0.40") {
+        return f"app jac: the one on PATH, " + version_of("jac") + f" (the app was built with Jac {pinned})";
+    }
     found = want if want else "";
     if not found {
         for c in default_candidates() { if os.path.isfile(c) and version_of(c).startswith("0.40") { found = c; break; } }

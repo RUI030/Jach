@@ -19,14 +19,36 @@ Every project has `JACH.md` at its home, like CLAUDE.md or AGENTS.md, but kept b
 | `# <project title>` | harness | the first requirement, then each change request, oldest first |
 | `## Notes` | people and models | decisions and conventions a later session must keep; never rewritten |
 | `## Status` | harness | the task list with each task's state, the next one marked; the runs that reached main |
-| `## Map` | harness | each Jac file the app wrote with what it declares and each description (the outline of 0016), the tests by file, the installed UI components |
+| `## Map` | harness | each Jac file the app wrote with each declaration's signature and description and where other code uses it, the tests by file, the installed UI components |
 
-The harness rewrites it before every session (Plan, Tests, each task attempt) and once when the run ends, keeping Notes.
 Each session's card starts with it, so the overview is preloaded and nothing has to be read first.
-In a git project it is committed with the run's commits and reaches main with the merge.
+In a git project it is committed with the run's commits and reaches main with the merge, so the next model to enter finds
+the last build's Map there.
 
-The Map is built from the code, not written by a model, so it cannot drift from the files. It is capped at about 9000 characters;
+The Map is built from the code, not written by a model, so it cannot drift from the files. The Jac compiler builds it
+(`jach/core/app040/codemap.jac`, run by the app Jac on the compiler's CodeIntelligence, what `jac code` runs on): each top-level
+declaration with its signature and description, and the files and declarations that use it, so the dependencies are there
+in both directions. Without a Jac 0.40 it falls back to a text outline (0016). It is capped at about 12000 characters;
 files beyond that are listed by name.
+
+`jac code` itself finds nothing in a project whose path has a hidden folder above it (`.jach/worktrees/...`): its file search
+skips every path with a part that starts with a dot, the project's ancestors too. codemap.jac searches only below the project.
+
+### Cache and refresh
+
+The Map's first line is its stamp: the code version it was built from, `commit <hash>` (the last commit that changed
+anything but JACH.md and `.jach/`), with `+<hash>` for edits not committed yet, or `files <hash>` outside git.
+A rewrite keeps the Map while the code is at that version and rebuilds it only when it is not.
+
+When the harness rewrites JACH.md before a session is `JACH_BRIEF_REFRESH`:
+
+| Value | Rewritten |
+|---|---|
+| `commit` (default) | when the code has a commit the Map was not built from; edits not committed yet wait for their commit. In a git project a run commits each task that passes, so that is once per task |
+| `milestone` | only when a run ends (and when the project has no JACH.md yet) |
+| `session` | before every session (Plan, Tests, each task attempt) |
+
+At the end of a run it is always rewritten and committed. Outside git, a "commit" is any change to the Jac files.
 
 ## 2. Leftover runs come first
 
