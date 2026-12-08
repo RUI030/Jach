@@ -1,0 +1,369 @@
+{
+ "id": "rebuild-coderoom",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "CodeRoom",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **CodeRoom**: rooms where two people solve a coding problem together in one shared\ncode editor, with a problem bank and a room chat.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `problems.json` is in the project root.\n\n**Data.** `problems.json` has a list `problems`; each has `id`, `title`, `difficulty` (Easy, Medium or\nHard), `tags` (list), `statement` (text; words in backticks are code), and `examples` (list of\n`{\"input\", \"output\"}`). On first start the app loads this file. Rooms, their code, chosen problem,\nlanguage and chat must still be there after the server restarts.\n\n**Accounts.** Sign up with a username and a password (at least 8 characters), log in, log out. A wrong\npassword shows \"Wrong username or password\". Every page except sign-up and login needs a logged-in\nuser; opening a room link while logged out goes to login and then back to the room.\n\n**Pages.**\n\n1. **Home**: \"Create a room\" makes a room with a random 6-letter lowercase code and opens it. \"Join a\n   room\" takes a code; an unknown code shows \"No room with code xxxxxx\". \"My rooms\" lists every room\n   the user has been in, with its code, current problem title (or \"No problem yet\") and last\n   activity time, newest first; each opens the room.\n2. **Room page** (URL contains the code), three panels:\n   - **Left: Problem / Problem list tabs.** The list shows every problem with its title, a coloured\n     difficulty label and its tags, in file order. Filter by difficulty and by tags (several tags\n     match a problem having any of them; difficulty and tags combine), and search by words in the\n     title. Clicking a problem makes it the room's problem and switches to the Problem tab, which shows\n     the title, difficulty, statement and examples (inputs and outputs in code blocks).\n   - **Centre: the shared editor**, with line numbers, syntax highlighting for the chosen language,\n     and a language selector (Python, JavaScript, Java, C++). A personal font-size setting (12–24)\n     that only changes your own view.\n   - **Right: people and chat.** The people in the room now, each with a coloured badge. Below, the\n     room chat: author, time (HH:MM) and text; own messages on the right; Enter sends; empty messages\n     are not sent; the history is shown to anyone who opens the room.\n   - A room holds at most two people at once. A third person sees \"Room is full\". The same user in a\n     second tab, or reloading, is not a new person.\n\n**Live rules.** Everything below reaches the other person within 2 seconds, without reloading:\n- **Typing.** Both people can type at the same time anywhere in the code, even on the same line.\n  Neither person's edits are lost or overwritten, and when typing stops both editors show exactly the\n  same text. Sending the whole text on each change (\"last write wins\") is not enough.\n- **Cursors.** Each person sees the other's cursor in the editor as a coloured bar with their name,\n  moving as they type or click.\n- The chosen problem, the chosen language, chat messages, and people joining or leaving (shown in the\n  people list and as \"<name> joined\" / \"<name> left\" lines in the chat).\n\n**UI labels.** Log in: inputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\". Sign up: inputs \"Username\" and \"Password\", button \"Create account\"; the sign-up page is at /signup and the login page at /login. A \"Log out\" button is on every logged-in page. Home: a \"Create a room\" button; Join a room has an input \"Room code\" and a \"Join\" button; \"My rooms\" lists rooms as\nlinks. Room page: tabs \"Problem\" and \"Problem list\"; difficulty filter buttons \"Easy\", \"Medium\", \"Hard\"; the title search is an\ninput \"Search problems\"; each problem's title is clickable. The editor has the aria-label \"Code editor\" (clicking it focuses\nit); the chat input is \"Message\". An input's label may be its <label> text, its placeholder or its aria-label.\n\n**Live updates.** Push changes from the server; do not poll the whole state. For a live room where every client sends and receives, use a WebSocket walker: `@restspec(protocol=APIProtocol.WEBSOCKET)` on an `async walker`, with `broadcast=True` to reach every connected client (`jac guide jac-sv-deploy`, WebSockets; client side: `jac guide jac-cl-js-interop`, WebSocket recipe). A broadcast reaches every client connected to that walker, so put the room in each message and let each page keep only its own room's. Send each change on its own, not the whole state.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "coderoom/problems.json"
+ ],
+ "accounts": [],
+ "actions": [
+  {
+   "name": "pick a problem and pair",
+   "steps": [
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "kai"
+    ],
+    [
+     "fill",
+     "Password",
+     "kai-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "click",
+     "Create a room"
+    ],
+    [
+     "click",
+     "Problem list"
+    ],
+    [
+     "click",
+     "Hard"
+    ],
+    [
+     "expect",
+     "Trapping Rain Water"
+    ],
+    [
+     "expect_not",
+     "Two Sum"
+    ],
+    [
+     "click",
+     "Median of Two Sorted Arrays"
+    ],
+    [
+     "expect",
+     "Median of Two Sorted Arrays"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "lee"
+    ],
+    [
+     "fill",
+     "Password",
+     "lee-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "open_from",
+     "A"
+    ],
+    [
+     "expect",
+     "Median of Two Sorted Arrays"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "type",
+     "total = 41 + 1"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "total = 41 + 1"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # alpha"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "Home"
+    ],
+    [
+     "type",
+     "beta = 2; "
+    ],
+    [
+     "wait",
+     "3"
+    ],
+    [
+     "expect",
+     "alpha"
+    ],
+    [
+     "expect",
+     "beta = 2"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "alpha"
+    ],
+    [
+     "expect",
+     "beta = 2"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # gamma"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "gamma"
+    ],
+    [
+     "fill",
+     "Message",
+     "try two pointers"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "expect",
+     "try two pointers"
+    ],
+    [
+     "as",
+     "C"
+    ],
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "mo"
+    ],
+    [
+     "fill",
+     "Password",
+     "mo-pass-777"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "open_from",
+     "A"
+    ],
+    [
+     "expect",
+     "Room is full"
+    ]
+   ]
+  },
+  {
+   "name": "edits after a reload and a long restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "kai"
+    ],
+    [
+     "fill",
+     "Password",
+     "kai-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Create a room"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "type",
+     "first = 1"
+    ],
+    [
+     "wait",
+     "2"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # second"
+    ],
+    [
+     "wait",
+     "2"
+    ],
+    [
+     "restart",
+     "15"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "expect",
+     "first = 1"
+    ],
+    [
+     "expect",
+     "second"
+    ],
+    [
+     "click",
+     "Code editor"
+    ],
+    [
+     "press",
+     "End"
+    ],
+    [
+     "type",
+     " # third"
+    ],
+    [
+     "wait",
+     "2"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "expect",
+     "third"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "kai"
+    ],
+    [
+     "fill",
+     "Password",
+     "kai-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "expect",
+     "Median of Two Sorted Arrays"
+    ],
+    [
+     "click",
+     "Median of Two Sorted Arrays"
+    ],
+    [
+     "expect",
+     "try two pointers"
+    ]
+   ]
+  }
+ ]
+}

@@ -5,8 +5,9 @@ import from log { RunLog }
 import from tools { READS, CHANGES, RUNS, PLANS, PHASE_TOOLS, schemas_for, run_tool }
 import from planning { add_task, drop_task, plan_problems, status_text, tests_problems }
 import from commands { run_suite }
-import from check { jac_version, missing_bodies, probe_rejects_declaration }
+import from check { jac_version, missing_bodies, probe_rejects_declaration, entry_of }
 import from model { render, complete, parse_calls, is_repeating, reference_text }
+import from coverage { unused_endpoints, coverage_problems }
 import from browse { run_actions }
 import from knowledge { skill_list, reserved_text, section_text }
 import from brief { brief_card }
@@ -20,7 +21,9 @@ def system_text(version: str, phase: str = "task") -> str {
                      + "The tests are frozen after this phase, and each task is built until its tests pass, so test what each description promises. "
                      + "The card says which functions to test and, under `Done when`, what submit checks.",
             "task": "You build one task of a Jac web app with Jac {version}. The task card says what to build and, under `Done when`, what submit checks. "
-                    + "The page is built from the jac-shadcn components in components/ui; Button and Card are there. For another one, such as an input, a select or a dialog, call install with kind shadcn."}[phase].replace("{version}", version);
+                    + "The page is built from the jac-shadcn components in components/ui; Button and Card are there. For another one, such as an input, a select or a dialog, call install with kind shadcn.",
+            "review": "You review a finished Jac web app built with Jac {version} against its requirement, item by item, and build what is missing. "
+                      + "The card lists the numbered items and, under `Done when`, what submit checks."}[phase].replace("{version}", version);
     tools = PHASE_TOOLS[phase];
     changes = [t for t in (CHANGES + PLANS) if t in tools];
     runs = [t for t in RUNS if t in tools];
@@ -28,7 +31,7 @@ def system_text(version: str, phase: str = "task") -> str {
         + "You may make several tool calls in one reply; they run in order. "
         + f"A failed {' or '.join(changes)} stops the reply, and the calls after it are not run. "
         + f"{', '.join(runs)} " + ("each end" if len(runs) > 1 else "ends") + " a reply: no call after it runs.\n"
-        + "Use list and read to see the project files. When a result shows an error, fix that error before anything else. When " + {"plan": "the plan", "tests": "the tests", "task": "the task"}[phase] + " is done, call submit.\n\n"
+        + "Use list and read to see the project files. When a result shows an error, fix that error before anything else. When " + {"plan": "the plan", "tests": "the tests", "task": "the task", "review": "the review"}[phase] + " is done, call submit.\n\n"
         + guide_text_for(version, TUNED) + "\n"
         + skill_list() + "\n\n"
         + (pitfalls_text() + "\n\n" if not TUNED else "")
@@ -71,9 +74,12 @@ def pitfalls_text -> str {
 }
 
 glob TUNED = os.environ.get("JACH_TUNED", "0") == "1";  # setting: 1 for a model trained on this Jac version (JacLLM); 0 for Claude, GPT or an untrained base
-glob MAX_FAILURES = 5;
-glob MAX_TURNS = 40;
-glob STEP_TOKENS = 32000;
+glob MAX_FAILURES = int(os.environ.get("JACH_MAX_FAILURES", "5"));  # setting: failed replies in a row before a session stalls
+glob MAX_TURNS = int(os.environ.get("JACH_MAX_TURNS", "40"));  # setting: replies per session; a large app's tasks may need more
+glob STEP_TOKENS = int(os.environ.get("JACH_STEP_TOKENS", "32000"));  # setting: a step's prompt budget, preloaded reference excluded; match the student model's context
+# The final review goes over the whole app, which does not fit in a task's budget: Opus, Sol (low and medium) all stalled there on
+# step-tokens with every item built (2026-12-07). It gets twice the task budget.
+glob REVIEW_STEP_TOKENS = int(os.environ.get("JACH_REVIEW_STEP_TOKENS", str(2 * STEP_TOKENS)));
 glob TEMPERATURE = float(os.environ.get("JACH_TEMPERATURE", "0.6"));  # setting: at 0.2 JacLLM (1113 adapter) loops inside <think> and never closes it; 0.6 is its README's eval setting
 glob REPLY_TOKENS = 16384;  # one reply; a model that thinks first (JacLLM) used 4096 on thinking alone and was cut off before its call
 glob TEACHER_REPLIES = 6;  # replies with a change, plan or run call a teacher may write in one turn at the wheel; reading is not counted
@@ -115,6 +121,7 @@ walker Session {
     has frozen: bool = False;  # .test.jac files were written in the Tests phase and cannot change
     has before_tests: dict = {};  # Tests session: the tests that existed when it began, name to text
     has retired: list[str] = [];  # Tests session: tests the request drops
+    has items: int = 0;  # Review session: how many numbered requirement items the coverage answer must cover
 
     """Build the messages for the next request. Each reply's calls are grouped; calls that did not
     succeed are folded to one line, except those of the newest reply."""
@@ -154,8 +161,9 @@ walker Session {
             return {"status": "refused", "target": call["tool"], "code": "no-such-tool", "message": f"not available in {self.phase}",
                     "text": f"refused: no tool `{call['tool']}` here. Tools: {', '.join(allowed)}."};
         }
-        # Only failures since the last file change count: after a change the same call can succeed.
-        changed = [i for (i, p) in enumerate(self.turns) if p["status"] == "ok" and p["tool"] in CHANGES];
+        # Only failures since the last change count: after a file change, or a plan change (add_task / drop_task), the same
+        # call can succeed. Without plan changes here, a submit after fixing the plan was refused as a repeat.
+        changed = [i for (i, p) in enumerate(self.turns) if p["status"] == "ok" and p["tool"] in CHANGES + PLANS];
         since = self.turns[(changed[-1] + 1 if changed else 0):];
         dup = [p for p in since if p["status"] not in ["ok", "not-run"] and p["call"] and p["tool"] == call["tool"] and p["args"] == call["args"]];
         if dup {
@@ -168,7 +176,8 @@ walker Session {
             return {"status": "refused", "target": tpath, "code": "not-read", "message": "read the file first",
                     "text": f"refused: read {tpath} first."};
         }
-        if self.frozen and call["tool"] in ["write", "edit"] and tpath.endswith(".test.jac") {
+        # Frozen means the tests written before the tasks cannot change; a new test file adds tests and is welcome.
+        if self.frozen and call["tool"] in ["write", "edit"] and tpath.endswith(".test.jac") and os.path.isfile(os.path.join(self.project_dir, tpath)) {
             return {"status": "refused", "target": tpath, "code": "frozen", "message": "tests are frozen",
                     "text": f"refused: {tpath} holds the tests written before the tasks; they cannot change. Change the code until they pass."};
         }
@@ -201,8 +210,10 @@ walker Session {
                         "text": f"failed: still declared without a body: {', '.join(bare)}. Write each body in place of the `;`" + (" and drop its `# jac:ignore[E2087]`." if declare_note() else ".")};
             }
         }
-        if call["tool"] in ["read", "write"] and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
-        if call["tool"] == "submit" and res["status"] == "ok" and self.tests and self.phase == "task" {
+        # Only a whole-file read lets the model rewrite the file with `write`; a line range shows part of it.
+        whole = call["tool"] == "write" or not (str(call["args"].get("start", "")).strip() or str(call["args"].get("end", "")).strip());
+        if call["tool"] in ["read", "write"] and whole and res["status"] != "refused" and tpath not in self.seen { self.seen.append(tpath); }
+        if call["tool"] == "submit" and res["status"] == "ok" and self.tests and self.phase in ["task", "review"] {
             st = run_suite(self.project_dir);
             bad = [n for n in self.tests if st["rows"].get(n) != "passed"];
             if bad {
@@ -211,7 +222,19 @@ walker Session {
                         "text": f"failed: {len(bad)} of {len(self.tests)} tests do not pass: {', '.join(bad)}\nfirst failure ({bad[0]}):\n{why}"};
             }
         }
-        if call["tool"] == "submit" and res["status"] == "ok" and self.actions and self.phase == "task" {
+        if call["tool"] == "submit" and res["status"] == "ok" and self.phase == "review" {
+            unused = unused_endpoints(self.project_dir, entry_of(self.project_dir));
+            if unused {
+                return {"status": "failed", "target": "review", "code": "UNUSED", "message": f"no page calls {unused[0]}"[:200],
+                        "text": "failed: these endpoints are never called from a page: " + ", ".join(unused) + ". Call each where the requirement needs it (for example when a user leaves), or remove it."};
+            }
+            probs = coverage_problems(self.project_dir, self.items, str(call["args"].get("coverage", "")));
+            if probs {
+                return {"status": "failed", "target": "review", "code": "COVERAGE", "message": probs[0][:200],
+                        "text": "failed: the coverage list is not complete:\n" + "\n".join(["  " + p for p in probs[:12]])};
+            }
+        }
+        if call["tool"] == "submit" and res["status"] == "ok" and self.actions and self.phase in ["task", "review"] {
             for r in run_actions(self.project_dir, self.port, self.actions) {
                 self.log.event("tool", "harness", {"tool": "browse", "target": r["name"], "status": r["status"], "message": r["message"], "result": r["text"]});
                 if r["status"] != "ok" {
@@ -283,7 +306,9 @@ walker Session {
             }
             if error {
                 mid = f"m{self.n}" if not calls else f"m{self.n}.{len(calls) + 1}";
-                text = f"refused: {error}. Reply with tool calls." if not calls else f"refused: {error}; the calls before it ran, the calls after it did not.";
+                text = (f"refused: {error}. Every reply must make at least one tool call; nobody reads plain text or will paste files. "
+                    + "To see the project, call `list` or `read` (or `search`): the harness runs the call and shows its result in the next turn. "
+                    + "If the work is already done, call `submit`.") if not calls else f"refused: {error}; the calls before it ran, the calls after it did not.";
                 t = {"mid": mid, "reply": self.n, "call": False, "tool": "(no call)", "args": {}, "raw": out["text"],
                      "target": "", "status": "refused", "code": "malformed", "message": error, "result": text};
                 self.turns.append(t);
@@ -334,7 +359,7 @@ walker Session {
             # The preloaded reference (JACH_REFERENCE) is a fixed preamble dropped at training time: it does not count against the budget.
             # prompt_tokens is left out when a reference is loaded: an API counts it in, and cached input makes the figure unreliable anyway.
             work_chars = len(prompt) - len(reference_text());
-            if not reason and max(0 if reference_text() else out["prompt_tokens"], work_chars // 4) >= STEP_TOKENS { reason = "step-tokens"; }
+            if not reason and max(0 if reference_text() else out["prompt_tokens"], work_chars // 4) >= (REVIEW_STEP_TOKENS if self.phase == "review" else STEP_TOKENS) { reason = "step-tokens"; }
             if reason and reason != "teacher" and self.teacher and rounds < TEACHER_ROUNDS {
                 rounds += 1;
                 teacher_left = TEACHER_REPLIES;

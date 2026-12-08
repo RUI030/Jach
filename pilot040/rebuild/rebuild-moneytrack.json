@@ -1,0 +1,246 @@
+{
+ "id": "rebuild-moneytrack",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "MoneyTrack",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **MoneyTrack**: a personal money tracker with categories, filters, charts and CSV export.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `transactions.json` is in the project root.\n\n**Accounts.** Sign up and log in with a username and password. Every page except login and sign-up\nneeds a logged-in user. Each user sees and changes only their own categories and transactions.\nA new account starts with no categories and no transactions. The account in `transactions.json` (`user`) already exists: the test setup signs it up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The first time that user logs in, they get the file's `categories` and `transactions`. Everything must still\nbe there after the server restarts.\n\n**Data.**\n- A category has a name (unique per user, ignoring case), a type (`income` or `expense`), a colour\n  (hex, picked from a palette of at least 10 swatches) and an icon (picked from a grid of at least\n  10 named icons, such as briefcase, cart, home, bus, coffee).\n- A transaction has a date, a description, an amount (greater than 0, two decimals) and a category.\n  Its type is its category's type. Amounts are stored positive; expenses show with a minus sign.\n\n**Pages.** A sidebar links to Dashboard, Transactions, Categories and Settings, and shows the\nusername with a Log out button.\n\n1. **Dashboard**: a period picker with \"All time\" (the default) or a From month and To month.\n   - Cards: total income, total expenses, net (income minus expenses) for the period.\n   - When a From–To range is picked, each card also shows the change versus the previous period of the\n     same number of months (for Oct–Nov 2026 that is Aug–Sep 2026), with a + or − sign.\n   - A donut chart of expenses by category for the period, each slice in its category's colour.\n     Hovering a slice shows the category name, amount and percent of expenses (one decimal).\n   - A monthly trend chart with income and expenses for each month of the period, oldest month on the\n     left. Hovering a month shows both amounts.\n   - The 5 most recent transactions.\n2. **Transactions**: a table (date, description, category with its colour dot and icon, type badge,\n   signed amount), newest date first, ties by description A–Z, 20 rows per page with page controls.\n   - Filters: search in description (ignoring case), type, category, date from/to, min and max amount.\n     Apply and Reset buttons. Above the table: \"N transactions · income $X · expenses $Y\" for all\n     rows that match, not just the current page.\n   - Add, Edit (same dialog, filled in) and Delete (asks for confirmation) for each transaction.\n   - \"Export CSV\" downloads every matching row in table order with the header\n     `date,description,category,type,amount`; dates as `YYYY-MM-DD`, amounts positive with two\n     decimals, no currency sign. Quote a field only if it contains a comma or a quote.\n3. **Categories**: a table with colour dot, icon, name, type and usage (\"7 tx · $297.80\").\n   - Add and Edit open a dialog with name, type, colour swatches and icon grid.\n   - Delete works only for a category with no transactions; otherwise say why and suggest Merge.\n   - Merge: pick a target category of the same type; every transaction of the source moves to the\n     target, then the source is deleted. Merging into a category of the other type is rejected.\n   - A category's type cannot change while it has transactions.\n4. **Settings**: a light/dark theme switch. The choice is saved for the user and is still in effect\n   after a reload and after logging out and in again. All pages and charts must be readable in both.\n\n**Rules.**\n- Reject a transaction with a missing date, an empty description, an amount that is not a number\n  greater than 0, or no category; reject a category with an empty or duplicate name. Show why.\n- Money shows as `$1,234.56`. All totals are exact to the cent.\n- After any change, every page shows the new numbers without a reload.\n\n**UI labels.** Log in: inputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\". Sign up: inputs \"Username\" and \"Password\", button \"Create account\"; the sign-up page is at /signup and the login page at /login. A \"Log out\" button is on every logged-in page. The sidebar links read \"Dashboard\", \"Transactions\", \"Categories\" and \"Settings\". Transactions: filter inputs\n\"Search description\", \"Type\", \"Category\", \"From date\", \"To date\", \"Min amount\", \"Max amount\" and buttons \"Apply\" and \"Reset\";\n\"Add transaction\" opens inputs \"Date\", \"Description\", \"Amount\", \"Category\" and a \"Save\" button. Categories: each row has \"Edit\",\n\"Delete\" and \"Merge\"; \"Add category\" opens inputs \"Name\", \"Type\" and a \"Save\" button. An input's label may be its <label> text, its placeholder or its aria-label.\n\n**Seed accounts.** Jac has no function for app code to create accounts: accounts come only from sign-up (`jacSignup`, the server's `/user/register`), so the test setup signs the seed accounts up before the app is used. On the server, identity is the root: an endpoint cannot look up the caller's name. Right after login the page tells the server who it is through a login-only endpoint such as `save_profile(username)` that keeps the name in a profile node on that user's root (`jac guide jac-cl-auth`, `jac guide jac-sv-multi-user`); seed data that belongs to that user is given to them there, once. Seed data other users or visitors see goes in `root.shared` (or is granted), loaded once the first time it is needed.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "moneytrack/transactions.json"
+ ],
+ "accounts": [
+  {
+   "username": "demo",
+   "password": "Ledger-Kiwi-58"
+  }
+ ],
+ "actions": [
+  {
+   "name": "filter summary",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "demo"
+    ],
+    [
+     "fill",
+     "Password",
+     "Ledger-Kiwi-58"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Transactions"
+    ],
+    [
+     "fill",
+     "Search description",
+     "BEAN"
+    ],
+    [
+     "click",
+     "Apply"
+    ],
+    [
+     "expect",
+     "2 transactions"
+    ],
+    [
+     "expect",
+     "$26.00"
+    ]
+   ]
+  },
+  {
+   "name": "add a transaction",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "demo"
+    ],
+    [
+     "fill",
+     "Password",
+     "Ledger-Kiwi-58"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Transactions"
+    ],
+    [
+     "click",
+     "Add transaction"
+    ],
+    [
+     "fill",
+     "Date",
+     "2026-11-03"
+    ],
+    [
+     "fill",
+     "Description",
+     "Bike repair"
+    ],
+    [
+     "fill",
+     "Amount",
+     "0"
+    ],
+    [
+     "fill",
+     "Category",
+     "Transport"
+    ],
+    [
+     "click",
+     "Save"
+    ],
+    [
+     "expect",
+     "greater than 0"
+    ],
+    [
+     "fill",
+     "Amount",
+     "42.50"
+    ],
+    [
+     "click",
+     "Save"
+    ],
+    [
+     "expect",
+     "Bike repair"
+    ],
+    [
+     "expect",
+     "-$42.50"
+    ]
+   ]
+  },
+  {
+   "name": "category in use",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "demo"
+    ],
+    [
+     "fill",
+     "Password",
+     "Ledger-Kiwi-58"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Categories"
+    ],
+    [
+     "click",
+     "Delete"
+    ],
+    [
+     "expect",
+     "Merge"
+    ]
+   ]
+  },
+  {
+   "name": "new user starts empty",
+   "steps": [
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "nat"
+    ],
+    [
+     "fill",
+     "Password",
+     "nat-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "click",
+     "Transactions"
+    ],
+    [
+     "expect",
+     "0 transactions"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "demo"
+    ],
+    [
+     "fill",
+     "Password",
+     "Ledger-Kiwi-58"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Transactions"
+    ],
+    [
+     "fill",
+     "Search description",
+     "bike"
+    ],
+    [
+     "click",
+     "Apply"
+    ],
+    [
+     "expect",
+     "Bike repair"
+    ]
+   ]
+  }
+ ]
+}

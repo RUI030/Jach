@@ -70,19 +70,23 @@ def add_task(project_dir: str, tasks: list[dict], args: dict, actions: list[dict
     deps = names_in(str(args.get("depends_on", "")));
     acts = [a.strip() for a in str(args.get("actions", "")).split("\n") if a.strip()];
     if not tid or not title or not goal { return {"ok": False, "text": "failed: id, title and goal are required."}; }
-    if tid in [t["id"] for t in tasks] { return {"ok": False, "text": f"failed: task {tid} exists; drop_task it first to change it.\n" + list_text(tasks)}; }
+    # An existing id changes that task in place, so a task others depend on can still be fixed.
+    ids = [t["id"] for t in tasks];
+    at = ids.index(tid) if tid in ids else len(tasks);
+    if at < len(tasks) and tasks[at].get("done") { return {"ok": False, "text": f"failed: {tid} was done in an earlier run; add a new task for the change."}; }
     where = declared_names(project_dir);
     unknown = [n for n in impl_names if n not in where];
     if unknown {
         return {"ok": False, "text": f"failed: not declared in any file: {', '.join(unknown)}. Declare it first. Declared: {', '.join(sorted(where.keys()))}"};
     }
-    later = [d for d in deps if d not in [t["id"] for t in tasks]];
-    if later { return {"ok": False, "text": f"failed: depends_on names tasks not added yet: {', '.join(later)}. Add the tasks it depends on first."}; }
+    later = [d for d in deps if d not in ids[:at]];
+    if later { return {"ok": False, "text": f"failed: depends_on names tasks not added before {tid}: {', '.join(later)}. A task depends only on tasks added before it."}; }
     names = [a["name"] for a in actions];
     bad = [a for a in acts if a not in names];
     if bad { return {"ok": False, "text": f"failed: no action named {', '.join(bad)}. Actions: {', '.join(names)}"}; }
-    tasks.append({"id": tid, "title": title, "goal": goal, "implements": impl_names, "depends_on": deps, "actions": acts});
-    return {"ok": True, "text": f"added {tid}\n" + status_text(project_dir, tasks, actions)};
+    row = {"id": tid, "title": title, "goal": goal, "implements": impl_names, "depends_on": deps, "actions": acts};
+    if at < len(tasks) { tasks[at] = row; } else { tasks.append(row); }
+    return {"ok": True, "text": ("changed " if at < len(ids) else "added ") + f"{tid}\n" + status_text(project_dir, tasks, actions)};
 }
 
 """The `drop_task` tool. A task others depend on cannot be dropped."""
@@ -91,7 +95,7 @@ def drop_task(project_dir: str, tasks: list[dict], args: dict, actions: list[dic
     if tid not in [t["id"] for t in tasks] { return {"ok": False, "text": f"failed: no task {tid}.\n" + list_text(tasks)}; }
     if [t for t in tasks if t["id"] == tid and t.get("done")] { return {"ok": False, "text": f"failed: {tid} was done in an earlier run; add a new task for the change."}; }
     users = [t["id"] for t in tasks if tid in t["depends_on"]];
-    if users { return {"ok": False, "text": f"failed: {', '.join(users)} depend on {tid}; drop them first."}; }
+    if users { return {"ok": False, "text": f"failed: {', '.join(users)} depend on {tid}; drop them first, or call add_task with id {tid} to change it in place."}; }
     tasks[:] = [t for t in tasks if t["id"] != tid];
     return {"ok": True, "text": f"dropped {tid}\n" + status_text(project_dir, tasks, actions)};
 }

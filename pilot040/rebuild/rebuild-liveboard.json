@@ -1,0 +1,268 @@
+{
+ "id": "rebuild-liveboard",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "LiveBoard",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **LiveBoard**: shared drawing rooms where people draw on one live whiteboard and\nchat while they do it.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI.\n\n**People.** There are no accounts. A person picks a display name when they create or join a room;\nthe browser remembers it for that room, so reloading the room page keeps them in it under the same\nname.\n\n**Pages.**\n\n1. **Start page**, two forms side by side:\n   - **Create a room**: a name field. Creating makes a new room with a random 6-character code\n     (letters and digits) and opens it.\n   - **Join a room**: name and room code fields. An unknown code shows \"No room with code XXXXXX\".\n     A name already used by someone currently in that room shows \"That name is taken in this room\".\n   - Both forms reject an empty name with a message.\n2. **Room page** (its own URL containing the code; opening the URL without a remembered name shows the\n   join form with the code filled in):\n   - A header with the room code, a \"Copy code\" button, and \"Online: N\".\n   - A **member list**: the names of everyone currently in the room, with \"(you)\" next to your own.\n   - The **board**: a large white canvas for freehand drawing with mouse or touch.\n   - A **tool bar**: colour picker (default black), brush size 1–20 (default 3), eraser (draws white\n     strokes at the chosen size), \"Undo my last stroke\", and \"Clear board\" (asks for confirmation).\n   - A **chat panel**: messages with author name and time (HH:MM), your own on the right, others on\n     the left, newest at the bottom with auto-scroll. Enter or a Send button sends. Empty messages are\n     not sent. When someone joins or leaves, a system message says \"<name> joined\" or \"<name> left\".\n\n**Live rules.** Every change reaches everyone else in the room within 2 seconds, without reloading:\n- A finished stroke appears on every other board (showing it while it is still being drawn is a\n  plus, not required).\n- Sync strokes, not pictures of the board: each stroke is sent and stored on its own, with its\n  points, colour and size. When two people draw at the same moment, both strokes stay on every board.\n  Strokes are drawn in the order the server received them, so all boards look the same.\n- \"Undo my last stroke\" removes the most recent stroke you drew, on every board, and never someone\n  else's stroke. \"Clear board\" removes all strokes for everyone.\n- Chat messages, join and leave messages, the member list and the online count all update live.\n  Closing the tab or leaving counts as leaving (within 10 seconds).\n- A person who joins later sees the whole board and the whole chat history so far.\n\n**Storage.** A room's strokes and chat must still be there after the server restarts; the member list\nstarts empty again and fills as people reconnect.\n\n**UI labels.** Start page: Create a room has an input \"Your name\" and a \"Create room\" button; Join a room has inputs \"Name\" and\n\"Room code\" and a \"Join\" button. Room page: \"Online: N\"; the board (a canvas) has the aria-label \"Whiteboard\", and under it a\nsmall counter reads \"Strokes: N\" with the number of strokes on the board; buttons \"Undo my last stroke\" and \"Clear board\"; the\nchat input is \"Message\" with a \"Send\" button. An input's label may be its <label> text, its placeholder or its aria-label.\n\n**Live updates.** Push changes from the server; do not poll the whole state. For a live room where every client sends and receives, use a WebSocket walker: `@restspec(protocol=APIProtocol.WEBSOCKET)` on an `async walker`, with `broadcast=True` to reach every connected client (`jac guide jac-sv-deploy`, WebSockets; client side: `jac guide jac-cl-js-interop`, WebSocket recipe). A broadcast reaches every client connected to that walker, so put the room in each message and let each page keep only its own room's. Send each change on its own, not the whole state.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [],
+ "accounts": [],
+ "actions": [
+  {
+   "name": "live board and chat",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "fill",
+     "Your name",
+     "ana"
+    ],
+    [
+     "click",
+     "Create room"
+    ],
+    [
+     "expect",
+     "Online: 1"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "open_from",
+     "A"
+    ],
+    [
+     "fill",
+     "Name",
+     "bo"
+    ],
+    [
+     "click",
+     "Join"
+    ],
+    [
+     "expect",
+     "Online: 2"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "bo joined"
+    ],
+    [
+     "expect",
+     "Online: 2"
+    ],
+    [
+     "draw",
+     "Whiteboard",
+     "0.2,0.3 0.4,0.5 0.6,0.3"
+    ],
+    [
+     "expect",
+     "Strokes: 1"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "expect",
+     "Strokes: 1"
+    ],
+    [
+     "fill",
+     "Message",
+     "nice curve"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "nice curve"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "click",
+     "Undo my last stroke"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "wait",
+     "2"
+    ],
+    [
+     "expect",
+     "Strokes: 1"
+    ],
+    [
+     "click",
+     "Undo my last stroke"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "expect",
+     "Strokes: 0"
+    ]
+   ]
+  },
+  {
+   "name": "same browser after a long restart",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "fill",
+     "Your name",
+     "eli"
+    ],
+    [
+     "click",
+     "Create room"
+    ],
+    [
+     "draw",
+     "Whiteboard",
+     "0.3,0.3 0.5,0.6"
+    ],
+    [
+     "fill",
+     "Message",
+     "before the restart"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect",
+     "Strokes: 1"
+    ],
+    [
+     "restart",
+     "15"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "expect",
+     "Strokes: 1"
+    ],
+    [
+     "expect",
+     "before the restart"
+    ],
+    [
+     "expect",
+     "Online: 1"
+    ],
+    [
+     "fill",
+     "Message",
+     "after the restart"
+    ],
+    [
+     "press",
+     "Enter"
+    ],
+    [
+     "expect",
+     "after the restart"
+    ]
+   ]
+  },
+  {
+   "name": "name taken",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "fill",
+     "Your name",
+     "cy"
+    ],
+    [
+     "click",
+     "Create room"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "open_from",
+     "A"
+    ],
+    [
+     "fill",
+     "Name",
+     "cy"
+    ],
+    [
+     "click",
+     "Join"
+    ],
+    [
+     "expect",
+     "That name is taken in this room"
+    ]
+   ]
+  },
+  {
+   "name": "unknown code",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "fill",
+     "Name",
+     "dee"
+    ],
+    [
+     "fill",
+     "Room code",
+     "ZZ9ZZ9"
+    ],
+    [
+     "click",
+     "Join"
+    ],
+    [
+     "expect",
+     "No room with code ZZ9ZZ9"
+    ]
+   ]
+  }
+ ]
+}

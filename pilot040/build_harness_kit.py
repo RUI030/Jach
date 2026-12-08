@@ -18,6 +18,7 @@ ESSENTIAL = [
     "jac-sv-endpoints", "jac-sv-persistence",
     "jac-sv-auth", "jac-cl-auth",
     "jac-cl-components", "reference/agent-patterns/jac-cl-components",
+    "jac-cl-routing", "jac-shadcn-components",   # 0.40 routes: pages/ exports must return JsxPage / JsxLayout
     "jac-scaffold", "jac-testing",
 ]
 

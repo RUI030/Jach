@@ -77,7 +77,12 @@ def run_codex_cli(model: str, system: str, prompt: str, timeout: int) -> dict {
     if model { cmd += ["-m", model]; }
     # JACH_CODEX_EFFORT=low|medium|high: Codex reasoning effort for this run (its config default otherwise).
     if os.environ.get("JACH_CODEX_EFFORT", "") { cmd += ["-c", "model_reasoning_effort=" + os.environ["JACH_CODEX_EFFORT"]]; }
-    note = "Do not run any command or read any file: everything you need is below. Reply with the text of your answer only.\n\n";
+    # Not "do not read any file: everything you need is below": Sol took that as a ban on the transcript's own `read` tool and
+    # answered in prose asking for files (150 refused replies, decided 2026-12-07). Only its own shell is off limits.
+    note = ("Do not run shell commands or open files in your own folder: it is empty and is not the project. The project is read "
+        + "and changed only through the tool calls of the transcript below (`list`, `read`, `search`, `edit`, ...): writing a "
+        + "<tool_call> in your answer is how you call them, and their results come back in the next turn. Reply with the text "
+        + "of your answer only.\n\n");
     # The prompt goes on stdin (`-`): one argv string is capped at 128 KiB on Linux, and a preloaded reference passes that.
     p = subprocess.run(cmd + ["-"], input=system + "\n\n" + note + prompt, capture_output=True, text=True, timeout=timeout);
     text = open(out_file).read() if os.path.isfile(out_file) else "";

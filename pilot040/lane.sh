@@ -6,6 +6,8 @@
 # one machine-wide lock (test.lock), so lanes write code in parallel but test one at a time.
 set -u
 LANE=$1; PORT=$2; shift 2
+# One lock for every lane on the machine, whichever worktree it runs from.
+TEST_LOCK=${JACH_TEST_LOCK_FILE:-/home/imrui/Documents/Jaseci/JacKnife/.claude/worktrees/jac040-pilot/pilot040/test.lock}
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(dirname "$HERE")
 JAC036=/home/imrui/.local/bin/jac; JAC040=/home/imrui/miniforge3/envs/jac040/bin/jac
 L=$HERE/lanes/$LANE; mkdir -p "$L/bin" "$L/cache40/pg" "$L/cache36/pg" "$HERE/logs"
@@ -13,7 +15,7 @@ L=$HERE/lanes/$LANE; mkdir -p "$L/bin" "$L/cache40/pg" "$L/cache36/pg" "$HERE/lo
 [ -d "$L/cache36/pg/dist" ] || cp -r ~/.cache/jac/pg/dist "$L/cache36/pg/" 2>/dev/null
 cat > "$L/bin/jac" <<W
 #!/bin/sh
-export JAC_CACHE_HOME="$L/cache40" JAC_SERVE_WORKERS=2
+export JAC_CACHE_HOME="$L/cache40" JAC_SERVE_WORKERS=1
 exec $JAC040 "\$@"
 W
 chmod +x "$L/bin/jac"
@@ -22,19 +24,40 @@ model_for() {  # $1 = lane, $2 = level
   case "$1" in
     claude) if [ "$2" -le 3 ]; then echo claude-cli:sonnet; else echo claude-cli:opus; fi ;;
     codex)  echo codex-cli:gpt-6-sol ;;
+    luna)   echo codex-cli:gpt-6-luna ;;
+    opus)   echo claude-cli:opus ;;      # one model for every level, for model-vs-model comparisons
+    sonnet) echo claude-cli:sonnet ;;   # Sol takes over where Luna stalls (JACH_TEACHER below)
   esac
 }
+teacher_for() { case "$1" in luna) echo codex-cli:gpt-6-sol ;; *) echo "" ;; esac; }
 for SPEC in "$@"; do
+  # A run directory instead of a spec: resume that run (its project and task list) instead of starting fresh.
+  RESUME=""
+  if [ -d "$SPEC" ]; then RESUME=$(cd "$SPEC" && pwd); SPEC="$RESUME/spec.json"; fi
   ID=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['id'])" "$SPEC")
   LEVEL=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['level'])" "$SPEC")
   MODEL=$(model_for "$LANE" "$LEVEL")
-  echo "[$(date +%T)] $LANE start $ID level=$LEVEL model=$MODEL" | tee -a "$HERE/logs/progress.log"
+  # Rebuilds (level 7) are whole apps with 8-12 tasks: more replies per session and more failures before a stall.
+  if [ "$LEVEL" -ge 7 ]; then LIMITS="JACH_MAX_TURNS=80 JACH_MAX_FAILURES=8"; else LIMITS="JACH_MAX_TURNS=40"; fi
+  echo "[$(date +%T)] $LANE start $ID level=$LEVEL model=$MODEL${RESUME:+ resume=$(basename "$RESUME")}" | tee -a "$HERE/logs/progress.log"
   t0=$(date +%s)
-  ( cd "$REPO" && env PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
+  ( cd "$REPO" && env $LIMITS ${RESUME:+JACH_RESUME=$RESUME} PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
       JACH_MODEL_SERVER="$MODEL" JACH_CODEX_EFFORT=low JACH_PORT="$PORT" JACH_PLAN=1 JACH_TUNED=1 \
-      JACH_REFERENCE="$HERE/reference_block.md" JACH_TEST_LOCK="$HERE/test.lock" JACH_RUN_TAG="$LANE" \
-      JACH_SHOTS="$HERE/shots/$LANE/$ID" \
-      timeout 7200 "$JAC036" run jach/core/cli.jac "$SPEC" ) > "$HERE/logs/$LANE-$ID.log" 2>&1
+      JACH_REFERENCE="$HERE/reference_block.md" JACH_TEST_LOCK="$TEST_LOCK" JACH_RUN_TAG="$LANE" \
+      JACH_SHOTS="$HERE/shots/$LANE/$ID" JACH_TEACHER="$(teacher_for "$LANE")" \
+      timeout 7200 "$JAC036" run jach/core/cli.jac "$SPEC" ) > "$HERE/logs/$LANE-$ID${RESUME:+-resume}.log" 2>&1
   rc=$?
-  echo "[$(date +%T)] $LANE done  $ID rc=$rc $(( ($(date +%s)-t0)/60 ))min | $(grep -m1 '^RESULT' "$HERE/logs/$LANE-$ID.log")" | tee -a "$HERE/logs/progress.log"
+  R=$(grep -m1 '^RESULT' "$HERE/logs/$LANE-$ID${RESUME:+-resume}.log")
+  TK=$(grep -c '"actor": "teacher"' "$(ls -dt "$REPO"/runs/*-"$LANE" 2>/dev/null | head -1)/events.jsonl" 2>/dev/null)
+  echo "[$(date +%T)] $LANE done  $ID rc=$rc $(( ($(date +%s)-t0)/60 ))min teacher_events=${TK:-0} | $R" | tee -a "$HERE/logs/progress.log"
+  # Luna lane: if the run still did not pass with Sol stepping in, run the same task with Sol alone and say so.
+  if [ "$LANE" = luna ] && ! echo "$R" | grep -q "harness=passed browser=passed"; then
+    echo "[$(date +%T)] luna stalled on $ID (Luna went in circles even with Sol stepping in); rerunning with Sol" | tee -a "$HERE/logs/progress.log"
+    t0=$(date +%s)
+    ( cd "$REPO" && env $LIMITS PATH="$L/bin:$PATH" JAC_CACHE_HOME="$L/cache36" \
+        JACH_MODEL_SERVER=codex-cli:gpt-6-sol JACH_CODEX_EFFORT=low JACH_PORT="$PORT" JACH_PLAN=1 JACH_TUNED=1 \
+        JACH_REFERENCE="$HERE/reference_block.md" JACH_TEST_LOCK="$TEST_LOCK" JACH_RUN_TAG="luna-solretry" \
+        JACH_SHOTS="$HERE/shots/luna-solretry/$ID" timeout 7200 "$JAC036" run jach/core/cli.jac "$SPEC" ) > "$HERE/logs/luna-solretry-$ID.log" 2>&1
+    echo "[$(date +%T)] luna-solretry done $ID $(( ($(date +%s)-t0)/60 ))min | $(grep -m1 '^RESULT' "$HERE/logs/luna-solretry-$ID.log")" | tee -a "$HERE/logs/progress.log"
+  fi
 done

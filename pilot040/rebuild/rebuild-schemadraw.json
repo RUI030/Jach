@@ -1,0 +1,221 @@
+{
+ "id": "rebuild-schemadraw",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "SchemaDraw",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **SchemaDraw**: an editor for database schema diagrams (tables, columns and foreign\nkeys) with SQL import, SQL export and live validation.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `shop.sql` in the project root is a sample schema to test the import with.\n\n**Accounts.** Sign up and log in with a username and password. Each user's diagrams are private:\nnobody else can list, open or change them, even with the URL. Everything must still be there after\nthe server restarts, including where each table sits on the canvas.\n\n**Data.** A diagram has tables. A table has a name (unique in the diagram, ignoring case) and an\nordered list of columns. A column has a name (unique in its table, ignoring case), a type (e.g.\n`INT`, `BIGINT`, `VARCHAR(255)`, `DECIMAL(10,2)`, `TEXT`, `BOOLEAN`, `DATE`, `TIMESTAMP`), and flags\nprimary key (a table's key may span several columns), not null, unique, and an optional default.\nA foreign key goes from one column to a column of another (or the same) table.\n\n**Pages.**\n1. **Log in / Sign up.** Every other page needs a login.\n2. **My diagrams**: name, number of tables, last change time. Create an empty diagram, import SQL\n   (paste text or upload a `.sql` file) into a new diagram, open, rename, delete (with confirmation).\n3. **Editor** for one diagram:\n   - Each table is a box: its name, then one row per column with name, type and markers for primary\n     key, unique, not null and foreign key. Boxes can be dragged; zoom with the wheel, pan by\n     dragging the background, and a \"Fit\" button.\n   - Add, rename and delete tables (delete asks first). Add, edit and delete columns in a side panel\n     or inline. A duplicate table or column name is refused with a message.\n   - Draw a foreign key by dragging from a column row to a column row of another table. It is drawn\n     as a line from the one column row to the other, with an arrowhead at the referenced column.\n     Clicking it selects it; Delete removes it. Deleting a column or table removes its foreign keys.\n   - **Auto layout** puts tables in rows: tables that reference no other table in the top row; every\n     other table one row below the lowest row of a table it references. Within a row, A to Z.\n   - **Validation** runs after every change. A badge shows the score and counts; a panel lists each\n     issue with its table (and column), filterable by severity; clicking an issue selects that table.\n     - Error: a foreign key column's base type (the part before any brackets, ignoring case) differs\n       from the referenced column's, e.g. `BIGINT` to `INT`. `VARCHAR(255)` to `VARCHAR(120)` is fine.\n     - Error: a foreign key points at a column that is neither the table's whole primary key nor unique.\n     - Warning: a table has no primary key.\n     - Warning: a table or column name is not snake_case (lower-case letters, digits and `_`,\n       starting with a letter).\n     - Info: a table with no foreign key from it or to it.\n     - Score = 100 − 15 × errors − 5 × warnings − 1 × infos, never below 0.\n   - **Export SQL** shows the SQL in a dialog with Copy and Download: one `CREATE TABLE` per table,\n     A to Z ignoring case, columns in their order, then one `ALTER TABLE … ADD FOREIGN KEY` per foreign\n     key. Importing the exported SQL must give back the same tables, columns and foreign keys.\n   - Changes save on their own.\n\n**SQL import** reads, case-insensitively: `CREATE TABLE` with column definitions (`NOT NULL`, `NULL`,\n`UNIQUE`, `PRIMARY KEY`, `DEFAULT value`, `REFERENCES t(c)`), table-level `PRIMARY KEY (a, b)`,\n`UNIQUE (a)` and `[CONSTRAINT name] FOREIGN KEY (a) REFERENCES t(b)`, `ALTER TABLE t ADD [CONSTRAINT\nname] FOREIGN KEY (a) REFERENCES t(b)`, and `--` comments. Before importing, show a preview: the\nnumber of tables, columns and foreign keys, and the table names. If a statement cannot be read, or a\nforeign key names a table or column that does not exist, import nothing and show the error with the\nstatement's line number.\n\n**UI labels.** Log in: inputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\". Sign up: inputs \"Username\" and \"Password\", button \"Create account\"; the sign-up page is at /signup and the login page at /login. A \"Log out\" button is on every logged-in page. My diagrams: \"New diagram\" (input \"Diagram name\", button \"Create\"); \"Import SQL\" opens a textarea \"SQL text\", a\n\"Preview import\" button that shows \"N tables, M columns, K foreign keys\", and an \"Import\" button; each diagram's name is a link\nto its editor. Import names the new diagram \"Imported diagram\". Editor: each table box has the aria-label \"table <name>\" and each\ncolumn row the aria-label \"<table>.<column>\"; the validation badge reads \"Score N\" with the counts; buttons read \"Auto layout\",\n\"Fit\" and \"Export SQL\". An input's label may be its <label> text, its placeholder or its aria-label.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "schemadraw/shop.sql"
+ ],
+ "accounts": [],
+ "actions": [
+  {
+   "name": "import and validate",
+   "steps": [
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "tess"
+    ],
+    [
+     "fill",
+     "Password",
+     "tess-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "click",
+     "Import SQL"
+    ],
+    [
+     "fill",
+     "SQL text",
+     "CREATE TABLE authors (\n  id INT PRIMARY KEY,\n  name VARCHAR(120) NOT NULL\n);\nCREATE TABLE books (\n  id INT PRIMARY KEY,\n  title VARCHAR(200) NOT NULL,\n  author_id BIGINT REFERENCES authors(id)\n);"
+    ],
+    [
+     "click",
+     "Preview import"
+    ],
+    [
+     "expect",
+     "2 tables"
+    ],
+    [
+     "click",
+     "Import"
+    ],
+    [
+     "click",
+     "Imported diagram"
+    ],
+    [
+     "expect",
+     "authors"
+    ],
+    [
+     "expect",
+     "books"
+    ],
+    [
+     "expect",
+     "Score 85"
+    ]
+   ]
+  },
+  {
+   "name": "draw a foreign key",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "tess"
+    ],
+    [
+     "fill",
+     "Password",
+     "tess-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Imported diagram"
+    ],
+    [
+     "drag",
+     "books.title",
+     "authors.name"
+    ],
+    [
+     "expect",
+     "Score 70"
+    ],
+    [
+     "click",
+     "Export SQL"
+    ],
+    [
+     "expect",
+     "ALTER TABLE"
+    ]
+   ]
+  },
+  {
+   "name": "bad import names the line",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "tess"
+    ],
+    [
+     "fill",
+     "Password",
+     "tess-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Import SQL"
+    ],
+    [
+     "fill",
+     "SQL text",
+     "CREATE TABLE loans (\n  id INT PRIMARY KEY,\n  member_id INT REFERENCES members(id)\n);"
+    ],
+    [
+     "click",
+     "Preview import"
+    ],
+    [
+     "expect",
+     "line"
+    ]
+   ]
+  },
+  {
+   "name": "private diagrams",
+   "steps": [
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "vik"
+    ],
+    [
+     "fill",
+     "Password",
+     "vik-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "expect_not",
+     "Imported diagram"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "tess"
+    ],
+    [
+     "fill",
+     "Password",
+     "tess-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Imported diagram"
+    ],
+    [
+     "expect",
+     "authors"
+    ],
+    [
+     "expect",
+     "Score 70"
+    ]
+   ]
+  }
+ ]
+}

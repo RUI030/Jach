@@ -1,0 +1,231 @@
+{
+ "id": "rebuild-livepoll",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "LivePoll",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **LivePoll**: live audience polls. A host runs a room and pushes questions;\nparticipants join by code from their own devices and vote; results stay hidden until the host\nreveals them.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI.\n\n**Roles.**\n- **Host**: has an account (sign up with username and password of at least 8 characters, log in, log\n  out; a wrong password shows \"Wrong username or password\"). Only the host who created a room can\n  run it.\n- **Participant**: no account. Joins a room with its code and a display name. The browser remembers\n  the participant, so a reload keeps the same name and the same vote.\n\n**Pages.**\n\n1. **Join** (home page): room code and name fields, plus a \"Host\" link. Codes are 4 capital letters\n   and digits; entry is not case-sensitive. An unknown code shows \"No room with code XXXX\"; a name\n   already used in that room shows \"That name is taken\"; an empty name is rejected. A join link\n   `/?code=XXXX` fills in the code.\n2. **Host login / sign up.**\n3. **My rooms** (host only): the host's rooms with code and number of questions asked; a \"Create\n   room\" button.\n4. **Host console** (host only, for their own room): the room code in large letters, \"Copy join link\",\n   a QR code of the join link, \"N joined: <names>\", a \"Projector view\" link, and:\n   - **Ask a question**: question text plus 2 to 6 options, one per line (blank lines ignored).\n     Sending it makes it the room's live question, replacing any previous one.\n   - **Results** of the live question: each option with its vote count, percentage of votes (whole\n     number) and a bar, plus the total. The host always sees them. A \"Reveal results\" button.\n   - **Past questions**: every earlier question in this room with its final counts, newest first.\n5. **Participant view**: \"Waiting for the host…\" until there is a live question; then the question\n   with one button per option. After voting the buttons are disabled, the chosen option is marked and\n   the page shows \"Vote counted, waiting for reveal\" and \"N votes so far\". After the host reveals, the\n   participant sees the bars with counts and percentages.\n6. **Projector view** (`/present/XXXX`, no login): a large screen showing the code, the join link as\n   text and QR code, the live question, \"N votes so far\", and the result bars only after reveal.\n\n**Rules.**\n- One vote per participant per question. The server enforces this, not only the buttons; a repeated\n  vote is refused. A vote is final.\n- Before reveal, neither participants nor the projector can get the per-option counts, including from\n  the server's responses.\n- A new question starts unrevealed with zero votes.\n- Live: new participants, new questions, each vote, and the reveal reach every open host, participant\n  and projector page of that room within 2 seconds, without reloading.\n- Everything (hosts, rooms, participants, questions, votes, reveal state) must still be there after\n  the server restarts.\n\n**UI labels.** Join page (home): inputs \"Room code\" and \"Name\", a \"Join\" button and a \"Host\" link to the host login. Host log in:\ninputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\"; sign up has the same inputs and a \"Create account\" button.\nMy rooms: a \"Create room\" button; each room shows its code and an \"Open console\" link. Host console: a \"Join link\" link to\n/?code=XXXX, a textarea \"Question\" and a textarea \"Options\" (one per line), buttons \"Ask\" and \"Reveal results\". Each option is a\nbutton with the option's text. An input's label may be its <label> text, its placeholder or its aria-label.\n\n**Live updates.** Push changes from the server; do not poll the whole state. Stream them from an endpoint that reports a generator (server-sent events; `jac guide jac-sv-streaming`, including how the browser reads the stream), or use a WebSocket walker (`jac guide jac-sv-deploy`, WebSockets).\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [],
+ "accounts": [],
+ "actions": [
+  {
+   "name": "ask, vote, reveal",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "click",
+     "Host"
+    ],
+    [
+     "click",
+     "Sign up"
+    ],
+    [
+     "fill",
+     "Username",
+     "hal"
+    ],
+    [
+     "fill",
+     "Password",
+     "hal-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "click",
+     "Create room"
+    ],
+    [
+     "click",
+     "Open console"
+    ],
+    [
+     "click",
+     "Join link"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "open_from",
+     "A"
+    ],
+    [
+     "fill",
+     "Name",
+     "pat"
+    ],
+    [
+     "click",
+     "Join"
+    ],
+    [
+     "expect",
+     "Waiting for the host"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "open",
+     "/"
+    ],
+    [
+     "click",
+     "Host"
+    ],
+    [
+     "fill",
+     "Username",
+     "hal"
+    ],
+    [
+     "fill",
+     "Password",
+     "hal-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Open console"
+    ],
+    [
+     "expect",
+     "1 joined"
+    ],
+    [
+     "fill",
+     "Question",
+     "Best season?"
+    ],
+    [
+     "fill",
+     "Options",
+     "Spring\nAutumn\n\nWinter"
+    ],
+    [
+     "click",
+     "Ask"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "expect",
+     "Best season?"
+    ],
+    [
+     "click",
+     "Autumn"
+    ],
+    [
+     "expect",
+     "Vote counted, waiting for reveal"
+    ],
+    [
+     "expect_not",
+     "100%"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "expect",
+     "100%"
+    ],
+    [
+     "click",
+     "Reveal results"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "expect",
+     "100%"
+    ]
+   ]
+  },
+  {
+   "name": "bad code",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "fill",
+     "Room code",
+     "QQ77"
+    ],
+    [
+     "fill",
+     "Name",
+     "rex"
+    ],
+    [
+     "click",
+     "Join"
+    ],
+    [
+     "expect",
+     "No room with code QQ77"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/"
+    ],
+    [
+     "click",
+     "Host"
+    ],
+    [
+     "fill",
+     "Username",
+     "hal"
+    ],
+    [
+     "fill",
+     "Password",
+     "hal-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Open console"
+    ],
+    [
+     "expect",
+     "Best season?"
+    ],
+    [
+     "expect",
+     "Autumn"
+    ]
+   ]
+  }
+ ]
+}

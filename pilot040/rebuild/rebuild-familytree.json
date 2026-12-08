@@ -1,0 +1,241 @@
+{
+ "id": "rebuild-familytree",
+ "level": 7,
+ "difficulty": "rebuild",
+ "title": "FamilyTree",
+ "inspired_by": "see handoff",
+ "goal": "Build a web app called **FamilyTree**: shared family trees with a zoomable tree view, a relationship\nfinder and family events.\n\n**Stack.** Jac. The project was just created with `jac create --use jac-shadcn` (a full-stack Jac web app with Tailwind and the jac-shadcn components in `components/ui/`; dependencies installed). Use the jac-shadcn components for the UI. `family.json` is in the project root.\n\n**Accounts and families.** Sign up and log in with a username and password. A user can belong to\nseveral families, each with a role: **owner** (everything, including members and roles), **editor**\n(add, edit and delete people, links and events) or **viewer** (read only). Whoever creates a family\nis its owner. Non-members cannot see a family at all, even with a URL, and the server must refuse\nchanges a role does not allow. The owner account in `family.json` (`owner`) already exists: the test setup signs it up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The first time the owner logs in, the app creates the family from `family.json` (people, parent links, spouse links, events), with that user as owner. Everything must\nstill be there after the server restarts; other members see changes after reloading.\n\n**Data.** A person has first name, last name, gender (male or female), birth date (optional), death\ndate (optional), birthplace, notes and an optional photo (JPEG or PNG, up to 2 MB). A person has\nat most two parents and any number of spouses and children. Reject, with a message: a third parent,\na parent born on or after the child's birth date, and a link that would make someone their own\nancestor.\n\n**Pages.** A header on every page shows the current family (a switcher) and links to every page.\n1. **Log in / Sign up.**\n2. **Families**: each family with my role and its counts: people, living people (no death date),\n   generations (tree rows) and events. Create a family; open one.\n3. **Tree**: one card per person (photo or initials, name, birth–death years, colour by gender).\n   Rows: a person with parents sits one row below their lowest parent; a person without parents\n   sits on their spouse's row, else the top row. Spouses sit side by side joined by a dashed line;\n   lines run from parents to their children. Drag to pan, wheel and buttons to zoom, a reset button.\n   Clicking a card shows a bar with the name and \"View profile\". People with no links at all are\n   listed under the tree as \"Not connected\".\n4. **People**: search by name; filter by gender and living/deceased. Add a person.\n5. **Person page**: every field and the photo; parents, spouses, children and siblings (anyone\n   sharing a parent), each linking to their page; their events. Edit (including parents and\n   spouses), upload or remove the photo, delete (asks first; removes their links and event entries).\n6. **Relationships**: pick person A and person B; show \"B is A's *label*\" and the shortest chain of\n   people from A to B, each step marked parent, child or spouse. \"All relatives of A\" lists every\n   other person with their label.\n7. **Events**: type (wedding, birth, death, graduation, move, reunion, other), date, title and the\n   people involved. Listed oldest first, filterable by type and by person. Add, edit, delete.\n8. **Family settings** (owner only): rename the family; add a member by username with a role;\n   change roles; remove members. A family always keeps at least one owner.\n\n**Kinship labels** (B relative to A). Male/female words follow B's gender.\n- If A and B share an ancestor (counting each person as their own ancestor), take the shared\n  ancestor with the smallest a + b, where a and b are the generations from A and from B up to it:\n  - a = 0: Son/Daughter (b = 1), Grandson/Granddaughter (2), Great-grandson/-daughter (3), and one\n    more \"great-\" per generation. b = 0: Father/Mother, Grandfather/Grandmother, Great-grandfather/\n    -mother, and so on.\n  - a = 1, b = 1: Brother/Sister. a = 1: Nephew/Niece (b = 2), Grandnephew/Grandniece (3),\n    Great-grandnephew/-niece (4). b = 1: Uncle/Aunt (a = 2), Great-uncle/Great-aunt (3),\n    Great-great-uncle/-aunt (4).\n  - Both ≥ 2: \"First/Second/Third Cousin\" for min(a, b) − 1 = 1/2/3, plus \"once/twice/N times\n    removed\" when a ≠ b, e.g. \"First Cousin once removed\".\n- Otherwise, in this order: Husband/Wife; spouse's parent: Father-/Mother-in-law; child's spouse:\n  Son-/Daughter-in-law; spouse's sibling or sibling's spouse: Brother-/Sister-in-law; spouse of A's\n  uncle or aunt: \"Uncle (by marriage)\"/\"Aunt (by marriage)\"; else, if a chain exists: \"Relative by\n  marriage (N steps)\" with N the fewest parent/child/spouse links; else \"Not related\". A to A: \"Self\".\n\n**UI labels.** Log in: inputs \"Username\" and \"Password\", button \"Log in\", link \"Sign up\". Sign up: inputs \"Username\" and \"Password\", button \"Create account\"; the sign-up page is at /signup and the login page at /login. A \"Log out\" button is on every logged-in page. The header links read \"Families\", \"Tree\", \"People\", \"Relationships\" and \"Events\"; the owner also sees \"Settings\".\nEach family on the Families page is a link with its name. On the Tree, each card has the aria-label of the person's full name,\nand the bar's button reads \"View profile\". Relationships: inputs \"Person A\" and \"Person B\" (a full name), button \"Find\"; the\nanswer reads \"<B> is <A>'s <label>\" with first names. Settings: input \"Username\", a \"Role\" choice (owner, editor, viewer), button\n\"Add member\". An editor or owner sees an \"Add person\" button on People; a viewer does not. An input's label may be its <label> text, its placeholder or its aria-label.\n\n**Seed accounts.** Jac has no function for app code to create accounts: accounts come only from sign-up (`jacSignup`, the server's `/user/register`), so the test setup signs the seed accounts up before the app is used. On the server, identity is the root: an endpoint cannot look up the caller's name. Right after login the page tells the server who it is through a login-only endpoint such as `save_profile(username)` that keeps the name in a profile node on that user's root (`jac guide jac-cl-auth`, `jac guide jac-sv-multi-user`); seed data that belongs to that user is given to them there, once. Seed data other users or visitors see goes in `root.shared` (or is granted), loaded once the first time it is needed.\n\nBuild this app the Jac way, not as a React + REST + SQL app translated into Jac. For each feature, first decide what it\ndoes (who owns the data, who may see it, how things relate), then use the Jac mechanism made for it:\n- Accounts and login: Jac's built-in user system (jacSignup / jacLogin / jacLogout / jacIsLoggedIn on the client, the\n  server's /user endpoints). Do not write your own user table, password hashing, or JWT code.\n- Each user's private data: nodes connected to `root` inside endpoints that require login. The logged-in user is\n  implied by `root`; do not pass or store user ids to filter data.\n- Data other users must see: `root.shared` and `grant(...)` (or `__jac_access__` on the node type); one specific\n  user: `allow_root`. Do not fake shared data with an anonymous `:pub` endpoint.\n- Relationships (follows, likes, membership, tags, parent/child, links between items): typed `edge`s, with `has`\n  fields where the relationship carries data. Do not store lists of ids in node fields.\n- Trees and graphs (folders, threads, mind maps, diagrams, dependencies): nodes and edges, and a walker that\n  `visit`s along edges for anything recursive (subtree delete, path, totals). Plain list reads and single-node edits\n  are typed `def` endpoints, not walkers.\n- Ids: `jid(node)` and `jobj(id)`. Do not invent counters or uuid fields.\n- Client to server: import the server functions in the client and `await` them; they return typed objects. Do not\n  call `fetch`/axios on /function or /walker URLs.\n- Pages: file-based routing in `pages/` (`[param].jac` for URL parameters, `layout.jac` for the shared shell, the\n  `(auth)` group for pages that need login).\n- No Python web frameworks, ORMs or databases (FastAPI, Flask, SQLAlchemy, sqlite3), and no in-memory globals as\n  storage: the graph is the database and it persists across restarts.\nUse a Jac feature only where it fits the job; plain code is fine where Jac adds nothing.",
+ "writes": [],
+ "seed_files": [
+  "familytree/family.json"
+ ],
+ "accounts": [
+  {
+   "username": "alice",
+   "password": "hale-family-1"
+  }
+ ],
+ "actions": [
+  {
+   "name": "tree and profile",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "alice"
+    ],
+    [
+     "fill",
+     "Password",
+     "hale-family-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Hale Family"
+    ],
+    [
+     "click",
+     "Tree"
+    ],
+    [
+     "click",
+     "Linda Hale"
+    ],
+    [
+     "click",
+     "View profile"
+    ],
+    [
+     "expect",
+     "Frank"
+    ],
+    [
+     "expect",
+     "Ruth"
+    ]
+   ]
+  },
+  {
+   "name": "kinship",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "alice"
+    ],
+    [
+     "fill",
+     "Password",
+     "hale-family-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Hale Family"
+    ],
+    [
+     "click",
+     "Relationships"
+    ],
+    [
+     "fill",
+     "Person A",
+     "Olivia Moore"
+    ],
+    [
+     "fill",
+     "Person B",
+     "Linda Hale"
+    ],
+    [
+     "click",
+     "Find"
+    ],
+    [
+     "expect",
+     "Linda is Olivia's Aunt"
+    ]
+   ]
+  },
+  {
+   "name": "viewer cannot edit",
+   "steps": [
+    [
+     "open",
+     "/signup"
+    ],
+    [
+     "fill",
+     "Username",
+     "pia"
+    ],
+    [
+     "fill",
+     "Password",
+     "pia-pass-77"
+    ],
+    [
+     "click",
+     "Create account"
+    ],
+    [
+     "expect_not",
+     "Hale Family"
+    ],
+    [
+     "as",
+     "B"
+    ],
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "alice"
+    ],
+    [
+     "fill",
+     "Password",
+     "hale-family-1"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "click",
+     "Hale Family"
+    ],
+    [
+     "click",
+     "Settings"
+    ],
+    [
+     "fill",
+     "Username",
+     "pia"
+    ],
+    [
+     "fill",
+     "Role",
+     "viewer"
+    ],
+    [
+     "click",
+     "Add member"
+    ],
+    [
+     "expect",
+     "pia"
+    ],
+    [
+     "as",
+     "A"
+    ],
+    [
+     "reload"
+    ],
+    [
+     "click",
+     "Hale Family"
+    ],
+    [
+     "click",
+     "People"
+    ],
+    [
+     "expect",
+     "Walter Grey"
+    ],
+    [
+     "expect_not",
+     "Add person"
+    ]
+   ]
+  },
+  {
+   "name": "kept after restart",
+   "steps": [
+    [
+     "open",
+     "/login"
+    ],
+    [
+     "fill",
+     "Username",
+     "pia"
+    ],
+    [
+     "fill",
+     "Password",
+     "pia-pass-77"
+    ],
+    [
+     "click",
+     "Log in"
+    ],
+    [
+     "expect",
+     "Hale Family"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,172 @@
+{
+  "user": {
+    "username": "demo",
+    "password": "Calendar-Fig-73"
+  },
+  "settings": {
+    "work_start": "09:00",
+    "work_end": "17:00",
+    "work_days": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri"
+    ]
+  },
+  "tasks": [
+    {
+      "title": "Team standup",
+      "duration": 30,
+      "priority": 2,
+      "due": null,
+      "tag": "work",
+      "start": "2027-03-01T09:00",
+      "done": false
+    },
+    {
+      "title": "Design review",
+      "duration": 90,
+      "priority": 1,
+      "due": null,
+      "tag": "work",
+      "start": "2027-03-01T10:00",
+      "done": false
+    },
+    {
+      "title": "Vendor call",
+      "duration": 60,
+      "priority": 2,
+      "due": null,
+      "tag": "work",
+      "start": "2027-03-01T11:00",
+      "done": false
+    },
+    {
+      "title": "Lunch with Sam",
+      "duration": 60,
+      "priority": 3,
+      "due": null,
+      "tag": "personal",
+      "start": "2027-03-01T12:30",
+      "done": false
+    },
+    {
+      "title": "Team standup",
+      "duration": 30,
+      "priority": 2,
+      "due": null,
+      "tag": "work",
+      "start": "2027-03-02T09:00",
+      "done": false
+    },
+    {
+      "title": "Write roadmap",
+      "duration": 120,
+      "priority": 1,
+      "due": null,
+      "tag": "work",
+      "start": "2027-03-02T10:00",
+      "done": false
+    },
+    {
+      "title": "Dentist",
+      "duration": 60,
+      "priority": 2,
+      "due": null,
+      "tag": "health",
+      "start": "2027-03-03T14:00",
+      "done": false
+    },
+    {
+      "title": "Customer call",
+      "duration": 60,
+      "priority": 1,
+      "due": null,
+      "tag": "work",
+      "start": "2027-03-04T11:00",
+      "done": false
+    },
+    {
+      "title": "Deploy v2",
+      "duration": 120,
+      "priority": 1,
+      "due": null,
+      "tag": "work",
+      "start": "2027-03-05T15:00",
+      "done": false
+    },
+    {
+      "title": "Code review backlog",
+      "duration": 90,
+      "priority": 1,
+      "due": "2027-03-03",
+      "tag": "work",
+      "start": null,
+      "done": false
+    },
+    {
+      "title": "Expense report",
+      "duration": 30,
+      "priority": 2,
+      "due": "2027-03-02",
+      "tag": "work",
+      "start": null,
+      "done": false
+    },
+    {
+      "title": "Plan offsite",
+      "duration": 60,
+      "priority": 2,
+      "due": "2027-03-05",
+      "tag": "work",
+      "start": null,
+      "done": false
+    },
+    {
+      "title": "Read RFC",
+      "duration": 60,
+      "priority": 3,
+      "due": null,
+      "tag": null,
+      "start": null,
+      "done": false
+    },
+    {
+      "title": "Gym",
+      "duration": 60,
+      "priority": 4,
+      "due": null,
+      "tag": "health",
+      "start": null,
+      "done": false
+    },
+    {
+      "title": "Book flights",
+      "duration": 45,
+      "priority": 3,
+      "due": "2027-03-04",
+      "tag": "personal",
+      "start": null,
+      "done": false
+    },
+    {
+      "title": "Write quarterly report",
+      "duration": 600,
+      "priority": 2,
+      "due": null,
+      "tag": "work",
+      "start": null,
+      "done": false
+    },
+    {
+      "title": "Send invoice",
+      "duration": 15,
+      "priority": 1,
+      "due": "2027-02-26",
+      "tag": "work",
+      "start": null,
+      "done": true
+    }
+  ]
+}

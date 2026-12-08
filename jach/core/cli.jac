@@ -7,7 +7,7 @@ JACH_RESUME=<run dir> (continue that run's project and task list),
 JACH_LEFTOVER=skip (in a git project a new build or change request first finishes the newest run that stopped before reaching main; skip leaves it),
 JACH_BASE=<run dir> (a change request: the spec's goal and actions change that finished run's app; its `retire` lists old actions and tests that no longer apply), JACH_ADMIN, JACH_ADMIN_ONLY=1,
 JACH_BROWSER_FEEDBACK (default 1), JACH_DRY=1,
-JACH_ATTEMPTS (sessions per task, default 2), JACH_TEACHER=<model server URL or model spec> (where the student would stall, that model writes the next replies until one passes a check; tools/teacher_server.py serves Codex or a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TEMPERATURE (default 0.6; 0.7 after a failed reply), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls)."""
+JACH_ATTEMPTS (sessions per task, default 2), JACH_TEACHER=<model server URL or model spec> (where the student would stall, that model writes the next replies until one passes a check; tools/teacher_server.py serves Codex or a Claude model), JACH_REVIEW=<model> (after the run, that model uses the app and writes review.md; no effect on the outcome), JACH_TEMPERATURE (default 0.6; 0.7 after a failed reply), JACH_TUNED=1 (the model was trained on this Jac version: no read-first request, no preloaded pitfalls), JACH_MAX_TURNS / JACH_MAX_FAILURES / JACH_STEP_TOKENS (session limits, default 40 / 5 / 32000)."""
 import os;
 import json;
 import sys;
@@ -15,12 +15,13 @@ import time;
 import shutil;
 import subprocess;
 import from log { RunLog }
-import from browse { run_actions }
+import from browse { run_actions, ACCOUNTS }
 import from admin { takeover }
 import from check { jac_version, project_files, test_blocks }
 import from commands { run_suite }
 import from review { review }
 import from runner { run_project, MAX_ATTEMPTS }
+import from session { MAX_FAILURES, MAX_TURNS, STEP_TOKENS }
 import from gitproj { start_run, commit, finish_run, main_has_app, main_run, leftover }
 
 """The project's name: in a git project the title in .jach/spec.json, else the first build's title carried by the base spec."""
@@ -128,6 +129,8 @@ with entry {
     if not resume { with open(os.path.join(run_dir, "spec.json"), "w") as f { f.write(json.dumps(spec, indent=1)); } }
     # While this file names a live process, no other run takes this one as a leftover.
     with open(os.path.join(run_dir, "pid"), "w") as f { f.write(str(os.getpid())); }
+    # Seed accounts the test setup signs up before every browser check (browse.ACCOUNTS); filled in place, it is a shared list.
+    ACCOUNTS.extend(spec.get("accounts", []));
     server = os.environ.get("JACH_MODEL_SERVER", "http://127.0.0.1:8791");
     port = int(os.environ.get("JACH_PORT", "8795"));
     admin = os.environ.get("JACH_ADMIN", "");
@@ -138,7 +141,7 @@ with entry {
     if gproj { opts["commit"] = lambda (title: str, body: str) -> str { return commit(project_dir, title, run_id, server, body); }; }
 
     log = RunLog(run_dir=run_dir);
-    log.meta({"run": run_id, "jac": jac_version(), "model_server": server, "limits": {"failures": 5, "turns": 40, "step_tokens": 32000, "attempts": MAX_ATTEMPTS}, "fold": "failures-only"});
+    log.meta({"run": run_id, "jac": jac_version(), "model_server": server, "limits": {"failures": MAX_FAILURES, "turns": MAX_TURNS, "step_tokens": STEP_TOKENS, "attempts": MAX_ATTEMPTS}, "fold": "failures-only"});
     log.event("run", "harness", {"requirement": spec["goal"], "task_spec": spec["id"],
               "settings": {"teacher": opts["teacher"], "tuned": os.environ.get("JACH_TUNED", "0") == "1", "plan": opts["plan"], "resume": resume, "dry": opts["dry"], "browser_feedback": opts["feedback"]}});
     print(f"run {run_id}");

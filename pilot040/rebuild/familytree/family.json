@@ -1,0 +1,50 @@
+{
+  "family": "Hale Family",
+  "owner": {"username": "alice", "password": "hale-family-1"},
+  "people": [
+    {"id": "george", "first_name": "George", "last_name": "Hale",  "gender": "male",   "born": "1930-04-12", "died": "2010-03-02", "birthplace": "York"},
+    {"id": "edith",  "first_name": "Edith",  "last_name": "Hale",  "gender": "female", "born": "1933-09-30", "birthplace": "Leeds"},
+    {"id": "frank",  "first_name": "Frank",  "last_name": "Moore", "gender": "male",   "born": "1935-01-17", "died": "2016-11-20", "birthplace": "Hull"},
+    {"id": "ruth",   "first_name": "Ruth",   "last_name": "Moore", "gender": "female", "born": "1937-06-05", "birthplace": "Hull"},
+    {"id": "thomas", "first_name": "Thomas", "last_name": "Hale",  "gender": "male",   "born": "1958-02-14", "birthplace": "York"},
+    {"id": "linda",  "first_name": "Linda",  "last_name": "Hale",  "gender": "female", "born": "1960-08-22", "birthplace": "Hull"},
+    {"id": "anne",   "first_name": "Anne",   "last_name": "Price", "gender": "female", "born": "1961-12-03", "birthplace": "York"},
+    {"id": "david",  "first_name": "David",  "last_name": "Price", "gender": "male",   "born": "1959-07-19", "birthplace": "Bristol"},
+    {"id": "paul",   "first_name": "Paul",   "last_name": "Hale",  "gender": "male",   "born": "1964-03-28", "birthplace": "York"},
+    {"id": "mark",   "first_name": "Mark",   "last_name": "Moore", "gender": "male",   "born": "1963-10-09", "birthplace": "Hull"},
+    {"id": "james",  "first_name": "James",  "last_name": "Hale",  "gender": "male",   "born": "1985-05-11", "birthplace": "Leeds"},
+    {"id": "sarah",  "first_name": "Sarah",  "last_name": "Hale",  "gender": "female", "born": "1988-01-25", "birthplace": "Leeds"},
+    {"id": "emily",  "first_name": "Emily",  "last_name": "Price", "gender": "female", "born": "1990-09-14", "birthplace": "Bristol"},
+    {"id": "olivia", "first_name": "Olivia", "last_name": "Moore", "gender": "female", "born": "1992-04-02", "birthplace": "Hull"},
+    {"id": "maria",  "first_name": "Maria",  "last_name": "Hale",  "gender": "female", "born": "1986-11-08", "birthplace": "Porto"},
+    {"id": "leo",    "first_name": "Leo",    "last_name": "Hale",  "gender": "male",   "born": "2015-06-30", "birthplace": "Leeds"},
+    {"id": "noah",   "first_name": "Noah",   "last_name": "Price", "gender": "male",   "born": "2018-02-09", "birthplace": "Bristol"},
+    {"id": "walter", "first_name": "Walter", "last_name": "Grey",  "gender": "male",   "born": "1950-03-15", "birthplace": "Dover"}
+  ],
+  "parents": [
+    {"child": "thomas", "parent": "george"}, {"child": "thomas", "parent": "edith"},
+    {"child": "anne",   "parent": "george"}, {"child": "anne",   "parent": "edith"},
+    {"child": "paul",   "parent": "george"}, {"child": "paul",   "parent": "edith"},
+    {"child": "linda",  "parent": "frank"},  {"child": "linda",  "parent": "ruth"},
+    {"child": "mark",   "parent": "frank"},  {"child": "mark",   "parent": "ruth"},
+    {"child": "james",  "parent": "thomas"}, {"child": "james",  "parent": "linda"},
+    {"child": "sarah",  "parent": "thomas"}, {"child": "sarah",  "parent": "linda"},
+    {"child": "emily",  "parent": "anne"},   {"child": "emily",  "parent": "david"},
+    {"child": "olivia", "parent": "mark"},
+    {"child": "leo",    "parent": "james"},  {"child": "leo",    "parent": "maria"},
+    {"child": "noah",   "parent": "emily"}
+  ],
+  "spouses": [
+    ["george", "edith"], ["frank", "ruth"], ["thomas", "linda"], ["anne", "david"], ["james", "maria"]
+  ],
+  "events": [
+    {"id": "e1", "type": "wedding",    "date": "1955-06-11", "title": "George and Edith marry",       "people": ["george", "edith"]},
+    {"id": "e2", "type": "wedding",    "date": "1957-09-21", "title": "Frank and Ruth marry",         "people": ["frank", "ruth"]},
+    {"id": "e3", "type": "wedding",    "date": "1984-05-19", "title": "Thomas and Linda marry",       "people": ["thomas", "linda"]},
+    {"id": "e4", "type": "wedding",    "date": "1987-08-08", "title": "Anne and David marry",         "people": ["anne", "david"]},
+    {"id": "e5", "type": "move",       "date": "1990-02-01", "title": "Thomas's family moves to Leeds", "people": ["thomas", "linda", "james"]},
+    {"id": "e6", "type": "graduation", "date": "2010-06-20", "title": "Sarah graduates in medicine",  "people": ["sarah"]},
+    {"id": "e7", "type": "wedding",    "date": "2012-07-14", "title": "James and Maria marry",        "people": ["james", "maria"]},
+    {"id": "e8", "type": "reunion",    "date": "2019-08-03", "title": "Hale family reunion in York",  "people": ["edith", "thomas", "linda", "anne", "david", "paul", "james", "maria", "sarah", "emily", "leo", "noah"]}
+  ]
+}

@@ -6,7 +6,7 @@ authors, favorite articles and comment.
 **Data.** `conduit.json` has `users` (username, email, password in plain text: store it hashed, bio,
 image URL), `follows` (follower → followed), `articles` (slug, title, description, Markdown body,
 tagList, author, createdAt), `favorites` (user → article slug) and `comments` (article slug, author,
-body, createdAt). On first start the app loads this file. Everything must still be there after the
+body, createdAt). The accounts in the file (`users`, each with a username and an email) already exist: the test setup signs them up through Jac's `/user/register` before the app is used, so the app never creates accounts itself. The rest of the file is loaded once, the first time the app needs it. Everything must still be there after the
 server restarts. Changes one user makes are visible to other users on their next page load.
 
 **Pages.** A top bar on every page: logged out it shows Home, Sign in, Sign up; logged in it shows Home,

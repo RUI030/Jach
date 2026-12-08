@@ -6,12 +6,16 @@ import signal;
 import shutil;
 import subprocess;
 import hashlib;
-import from urllib.request { urlopen }
+import json;
+import from urllib.request { urlopen, Request }
 import from testlock { test_lock }
 
 """Run a command in `cwd`. A `jac browse` call gets its own browser session per app copy, so runs in parallel do not share a browser."""
+glob BROWSER: dict = {"who": ""};
+
 def sh(args: list[str], cwd: str, timeout: int = 60) -> str {
-    if args[:2] == ["jac", "browse"] { args = args[:2] + ["-s", "s" + hashlib.md5(cwd.encode()).hexdigest()[:10]] + args[2:]; }
+    # `as NAME` steps switch to another browser (its own cookies and storage), for two users or two tabs at once.
+    if args[:2] == ["jac", "browse"] { args = args[:2] + ["-s", "s" + hashlib.md5(cwd.encode()).hexdigest()[:10] + BROWSER["who"]] + args[2:]; }
     p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout);
     return p.stdout + p.stderr;
 }
@@ -43,9 +47,11 @@ def wait_snapshot(cwd: str, want: str, limit: float = 10.0) -> str {
     return snap;
 }
 
-"""The text a user sees on the page, with runs of whitespace joined to one space."""
+"""The text a user sees on the page, with runs of whitespace joined to one space. Text in fields (inputs, textareas,
+editors) counts too, so an app never needs to echo a field's text elsewhere just to pass a check. Passwords do not."""
 def page_text(cwd: str) -> str {
-    return " ".join(sh(["jac", "browse", "eval", "document.body.innerText"], cwd).split());
+    js = "document.body.innerText + ' ' + [...document.querySelectorAll('input:not([type=password]), textarea')].map(e => e.value).join(' ')";
+    return " ".join(sh(["jac", "browse", "eval", js], cwd).split());
 }
 
 """Wait until `want` is in the visible text, up to `limit` seconds."""
@@ -58,9 +64,118 @@ def wait_text(cwd: str, want: str, limit: float = 10.0) -> bool {
     return False;
 }
 
+"""JS that finds the element a user would call `label`: aria-label, title, placeholder, data-testid, alt,
+then the smallest visible element whose own text is exactly the label."""
+glob FIND_JS: str = """
+const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const find = (label) => {
+  if (!label) return null;
+  if (label === "canvas") return [...document.querySelectorAll('canvas')].find(vis) || null;
+  const lab = [...document.querySelectorAll('label')].find(l => l.innerText.trim() === label && l.control && vis(l.control));
+  if (lab) return lab.control;
+  const attrs = ['aria-label', 'title', 'placeholder', 'data-testid', 'alt'];
+  for (const a of attrs) { const e = [...document.querySelectorAll(`[${a}]`)].find(x => x.getAttribute(a) === label && vis(x)); if (e) return e; }
+  let best = null;
+  for (const e of document.querySelectorAll('body *')) {
+    if (!vis(e) || e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
+    if ((e.innerText ?? e.textContent ?? '').trim() === label && (!best || best.contains(e))) best = e;
+  }
+  return best;
+};
+const center = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const fire = (el, type, x, y, extra) => {
+  const o = {bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse', ...(extra || {})};
+  el.dispatchEvent(type.startsWith('pointer') ? new PointerEvent(type, o) : new MouseEvent(type, o));
+};
+""";
+
+"""Drag `src` onto `dst`, both found by label. Sends pointer and mouse moves in steps (dnd-kit, react-dnd, hand-written
+handlers) and the HTML5 drag events (draggable=true lists)."""
+def drag_js(src: str, dst: str) -> str {
+    return "(async () => {" + FIND_JS + f"""
+const spot = {json.dumps(dst)}.split(' @ ');
+const s = find({json.dumps(src)}), d = find(spot[0].trim());
+if (!s) return 'no source'; if (!d) return 'no target';
+const [x0, y0] = center(s);
+let [x1, y1] = center(d);
+if (spot.length > 1) {{ const r = d.getBoundingClientRect(), f = spot[1].split(',').map(Number); x1 = r.left + f[0] * r.width; y1 = r.top + f[1] * r.height; }}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+fire(s, 'pointerdown', x0, y0, {{buttons: 1}}); fire(s, 'mousedown', x0, y0, {{buttons: 1}});
+for (let i = 1; i <= 12; i++) {{
+  const x = x0 + (x1 - x0) * i / 12, y = y0 + (y1 - y0) * i / 12;
+  const t = document.elementFromPoint(x, y) || d;
+  fire(t, 'pointermove', x, y, {{buttons: 1}}); fire(t, 'mousemove', x, y, {{buttons: 1}});
+  await sleep(25);
+}}
+const t = document.elementFromPoint(x1, y1) || d;
+fire(t, 'pointerup', x1, y1); fire(t, 'mouseup', x1, y1);
+if (s.draggable || s.closest('[draggable=true]')) {{
+  const src = s.closest('[draggable=true]') || s, dt = new DataTransfer();
+  const dragEv = (el, type) => el.dispatchEvent(new DragEvent(type, {{bubbles: true, cancelable: true, clientX: type === 'dragstart' ? x0 : x1, clientY: type === 'dragstart' ? y0 : y1, dataTransfer: dt}}));
+  dragEv(src, 'dragstart'); await sleep(20); dragEv(t, 'dragenter'); dragEv(t, 'dragover'); await sleep(20); dragEv(t, 'drop'); dragEv(src, 'dragend');
+}}
+return 'ok';
+}})()""";
+}
+
+"""Click the element called `label` with pointer, mouse and click events, and focus it, for elements with no button role."""
+def click_js(label: str) -> str {
+    return "(() => {" + FIND_JS + f"""
+const el = find({json.dumps(label)}); if (!el) return 'none';
+el.scrollIntoView({{block: 'center', inline: 'center'}});
+const [x, y] = center(el);
+for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) fire(el, t, x, y, t.endsWith('down') ? {{buttons: 1}} : {{}});
+if (el.focus) el.focus();
+return 'ok';
+}})()""";
+}
+
+"""Fill the field called `label` by script: a <select> picks the option with that text (or value); other fields get the
+value through the native setter plus input and change events, so React state sees it."""
+def fill_js(label: str, text: str) -> str {
+    return "(() => {" + FIND_JS + f"""
+const el = find({json.dumps(label)}), v = {json.dumps(text)};
+if (!el) return 'none';
+if (el.tagName === 'SELECT') {{
+  const o = [...el.options].find(o => o.text.trim() === v || o.value === v); if (!o) return 'no option ' + v;
+  const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(el, o.value);
+}} else if ('value' in el) {{
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+}} else return 'not a field';
+el.dispatchEvent(new Event('input', {{bubbles: true}})); el.dispatchEvent(new Event('change', {{bubbles: true}}));
+return 'ok';
+}})()""";
+}
+
+"""Draw one stroke on the element called `label` (\"canvas\" = the first visible canvas) through points given as
+fractions of its box, \"x,y x,y ...\" with 0..1 values."""
+def draw_js(label: str, points: str) -> str {
+    return "(async () => {" + FIND_JS + f"""
+const el = find({json.dumps(label)}); if (!el) return 'no element';
+const r = el.getBoundingClientRect();
+const pts = {json.dumps(points)}.trim().split(/\s+/).map(p => p.split(',').map(Number)).map(([fx, fy]) => [r.left + fx * r.width, r.top + fy * r.height]);
+if (pts.length < 1) return 'no points';
+const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+const at = (x, y) => document.elementFromPoint(x, y) || el;
+fire(at(...pts[0]), 'pointerdown', ...pts[0], {{buttons: 1}}); fire(at(...pts[0]), 'mousedown', ...pts[0], {{buttons: 1}});
+for (let k = 1; k < pts.length; k++) {{
+  const [xa, ya] = pts[k - 1], [xb, yb] = pts[k];
+  for (let i = 1; i <= 8; i++) {{
+    const x = xa + (xb - xa) * i / 8, y = ya + (yb - ya) * i / 8;
+    fire(at(x, y), 'pointermove', x, y, {{buttons: 1}}); fire(at(x, y), 'mousemove', x, y, {{buttons: 1}}); await sleep(15);
+  }}
+}}
+const [xe, ye] = pts[pts.length - 1];
+fire(at(xe, ye), 'pointerup', xe, ye); fire(at(xe, ye), 'mouseup', xe, ye); fire(at(xe, ye), 'click', xe, ye);
+return 'ok';
+}})()""";
+}
+
 """Run the steps of one action against a running app."""
-def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
+def run_steps(project_dir: str, base: str, steps: list[list[str]], srv: dict = {}) -> dict {
     done: list[str] = [];
+    BROWSER["who"] = "";
     status = "ok";
     message = "";
     for step in steps {
@@ -72,6 +187,20 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "click" or verb == "fill" {
             snap = wait_snapshot(project_dir, f'"{arg}"');
             ref = find_ref(snap, arg);
+            if not ref and verb == "click" {
+                # Not a button, link or field (a graph node, a card, a cell): click the element a user would call that.
+                out = sh(["jac", "browse", "eval", click_js(arg)], project_dir);
+                if "ok" not in out { status = "failed"; message = f'click "{arg}": no such element on the page'; break; }
+                time.sleep(0.3);
+                done.append(" ".join(step) + " -> ok");
+                continue;
+            }
+            if not ref and verb == "fill" {
+                out = sh(["jac", "browse", "eval", fill_js(arg, step[2])], project_dir);
+                if "ok" not in out { status = "failed"; message = f'fill "{arg}": ' + ("no such field on the page" if "none" in out else out.strip()[:120]); break; }
+                done.append(" ".join(step) + " -> ok");
+                continue;
+            }
             if not ref { status = "failed"; message = f'{verb} "{arg}": no such element on the page'; break; }
             if verb == "click" { sh(["jac", "browse", "click", ref], project_dir); }
             else { sh(["jac", "browse", "fill", ref, step[2]], project_dir); }
@@ -82,6 +211,38 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         } elif verb == "expect_not" {
             time.sleep(1.0);
             if arg in page_text(project_dir) { status = "failed"; message = f'expect_not "{arg}": text is on the page'; break; }
+        } elif verb == "as" {
+            # Switch browsers: `as B` opens or returns to a second user's browser, `as A` (or `as`) back to the first.
+            BROWSER["who"] = "" if arg in ("", "A") else "-" + re.sub(r"[^A-Za-z0-9]", "", arg);
+        } elif verb == "restart" {
+            # Stop the server, wait, start it again with the data kept; the browsers stay open, as a user's tab would.
+            if not srv { status = "failed"; message = "restart: no server to restart here"; break; }
+            os.killpg(srv["server"].pid, signal.SIGTERM);
+            time.sleep(float(arg or "2"));
+            srv["server"] = start_server(srv["cmd"], project_dir, srv["port"], srv["logf"]);
+            if not wait_ready(base + srv["ready"]) { status = "failed"; message = "restart: the app did not start again"; break; }
+        } elif verb == "open_from" {
+            # Open, in this browser, the page another browser is on now (a room link, a share link).
+            mine = BROWSER["who"];
+            BROWSER["who"] = "" if arg in ("", "A") else "-" + re.sub(r"[^A-Za-z0-9]", "", arg);
+            there = sh(["jac", "browse", "eval", "location.href"], project_dir).strip().strip('"');
+            BROWSER["who"] = mine;
+            if not there.startswith("http") { status = "failed"; message = f'open_from "{arg}": that browser has no page open'; break; }
+            sh(["jac", "browse", "open", there], project_dir);
+            wait_snapshot(project_dir, "RootWebArea");
+        } elif verb == "type" {
+            # Type into whatever has focus (a cell editor opened by a key, a contenteditable), as real key presses.
+            tag = sh(["jac", "browse", "eval", "(() => { document.querySelectorAll('[data-jach-focus]').forEach(e => e.removeAttribute('data-jach-focus')); const a = document.activeElement; if (!a || a === document.body) return 'none'; a.setAttribute('data-jach-focus', '1'); return 'ok'; })()"], project_dir);
+            if "ok" not in tag { status = "failed"; message = f'type "{arg}": nothing on the page has focus; click or press a key that starts editing first'; break; }
+            sh(["jac", "browse", "type", "[data-jach-focus]", arg], project_dir);
+        } elif verb == "drag" {
+            out = sh(["jac", "browse", "eval", drag_js(arg, step[2])], project_dir);
+            if "ok" not in out { status = "failed"; message = f'drag "{arg}" to "{step[2]}": {out.strip()[:120]}'; break; }
+            time.sleep(0.8);
+        } elif verb == "draw" {
+            out = sh(["jac", "browse", "eval", draw_js(arg, step[2])], project_dir);
+            if "ok" not in out { status = "failed"; message = f'draw on "{arg}": {out.strip()[:120]}'; break; }
+            time.sleep(0.5);
         } elif verb == "expect_url" {
             # The page's path starts with `arg`: the app moved to another page, not only redrew this one.
             end = time.time() + 10.0;
@@ -103,6 +264,7 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
         done.append(" ".join(step) + " -> ok");
     }
     console = sh(["jac", "browse", "console"], project_dir);
+    BROWSER["who"] = "";
     errs = [ln for ln in console.split("\n") if "[error]" in ln and "favicon.ico" not in ln];
     if status == "failed" and errs { message += "; " + errs[0][:200]; }
     if status == "failed" {
@@ -116,8 +278,65 @@ def run_steps(project_dir: str, base: str, steps: list[list[str]]) -> dict {
 def server_errors(project_dir: str) -> str {
     path = os.path.join(project_dir, ".jach-server.log");
     if not os.path.isfile(path) { return ""; }
-    rows = [ln.strip() for ln in open(path).read().split("\n") if re.search(r"Error|error\[|Traceback|Exception", ln)];
-    return "\nserver log:\n" + "\n".join(rows[-5:]) if rows else "";
+    lines = open(path).read().split("\n");
+    rows = [ln.strip() for ln in lines if re.search(r"Error|error\[|Traceback|Exception", ln)];
+    # A client build failure names the compiled file, line and the code around it on the lines after "error during build:";
+    # without them the model only sees "Vite build failed".
+    build: list[str] = [];
+    for (i, ln) in enumerate(lines) {
+        if "error during build" in ln { build = [x.rstrip() for x in lines[i + 1:i + 10] if x.strip()]; break; }
+    }
+    text = ("\nserver log:\n" + "\n".join(rows[-5:])) if rows else "";
+    return text + ("\nclient build error (compiled JavaScript, from the .jac file of the same name):\n" + "\n".join(build) if build else "");
+}
+
+"""Accounts the requirement says already exist: [{"username" and/or "email", "password"}]. Jac 0.40 documents no way for app
+code to create accounts, so the harness signs them up through the app's own `/user/register` after every server start on
+fresh data, as a test fixture would (decided 2026-12-07). Filled once from the spec's `accounts` by cli.jac."""
+glob ACCOUNTS: list[dict] = [];
+
+"""Sign up every account in ACCOUNTS on the app at `base`; the ones that failed, with the reason."""
+def register_accounts(base: str) -> list[str] {
+    probs: list[str] = [];
+    for acc in ACCOUNTS {
+        ids = [{"type": k, "value": acc[k]} for k in ("username", "email") if acc.get(k)];
+        body = json.dumps({"identities": ids, "credential": {"type": "password", "password": acc["password"]}}).encode();
+        req = Request(base + "/user/register", data=body, headers={"Content-Type": "application/json"}, method="POST");
+        try {
+            urlopen(req, timeout=30).read();
+        } except Exception as e {
+            detail = "";
+            try { detail = e.read().decode()[:300]; } except Exception { detail = ""; }
+            probs.append(f"{ids[0]['value'] if ids else '?'}: {e} {detail}".strip());
+        }
+    }
+    return probs;
+}
+
+"""Start the app's server in its own process group, logging to `logf`."""
+def start_server(cmd: list[str], project_dir: str, port: int, logf: any) -> any {
+    return subprocess.Popen(cmd, cwd=project_dir, env={**os.environ, "PORT": str(port)}, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
+}
+
+"""Wait until `url` returns 200, up to 3 minutes."""
+def wait_ready(url: str) -> bool {
+    for i in range(90) {
+        if http_status(url) == 200 { return True; }
+        time.sleep(2);
+    }
+    return False;
+}
+
+"""Close the first browser and every other browser the actions switched to with `as`."""
+def close_browsers(project_dir: str, actions: list[dict]) -> None {
+    others: list[str] = [""];
+    for a in actions {
+        for st in a["steps"] {
+            if str(st[0]) == "as" and len(list(st)) > 1 and str(st[1]) not in ("", "A") { others.append("-" + re.sub(r"[^A-Za-z0-9]", "", str(st[1]))); }
+        }
+    }
+    for who in set(others) { BROWSER["who"] = who; sh(["jac", "browse", "close"], project_dir); }
+    BROWSER["who"] = "";
 }
 
 """Start the app once, run every action, stop the app."""
@@ -139,18 +358,15 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
     groups = [actions[:-1], actions[-1:]] if len(actions) > 1 else [actions];
     for (gi, group) in enumerate(groups) {
         logf = open(os.path.join(project_dir, ".jach-server.log"), "a");
-        server = subprocess.Popen(cmd, cwd=project_dir, env={**os.environ, "PORT": str(port)}, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True);
+        srv: dict = {"server": start_server(cmd, project_dir, port, logf), "cmd": cmd, "port": port, "logf": logf, "ready": ready_path};
         try {
-            ready = False;
-            for i in range(90) {
-                if http_status(base + ready_path) == 200 { ready = True; break; }
-                time.sleep(2);
-            }
-            if not ready {
+            if not wait_ready(base + ready_path) {
                 errs = server_errors(project_dir);
                 shutil.rmtree(project_dir, ignore_errors=True);
                 return results + [{"name": a["name"], "status": "failed", "message": f"the app did not start: {ready_path} never returned 200", "text": errs.strip()} for a in group];
             }
+            # The seed accounts exist before the first action (the data is fresh here, kept across the restart before the last).
+            setup = register_accounts(base) if gi == 0 and ACCOUNTS else [];
             # JACH_SHOTS=<dir>: screenshot the page as it loads, and the page as each action ends (where it failed, if it did).
             shots = os.environ.get("JACH_SHOTS", "");
             if shots and gi == 0 {
@@ -161,7 +377,7 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
                 sh(["jac", "browse", "screenshot", os.path.join(shots, "00-load.png")], project_dir);
             }
             for a in group {
-                r = run_steps(project_dir, base, a["steps"]);
+                r = run_steps(project_dir, base, a["steps"], srv);
                 r["name"] = a["name"];
                 if shots {
                     slug = re.sub(r"[^a-z0-9]+", "-", str(a["name"]).lower()).strip("-");
@@ -169,11 +385,14 @@ def run_actions_unlocked(project_dir: str, port: int, actions: list[dict], start
                 }
                 if gi == 1 and r["status"] != "ok" { r["message"] = "after a server restart: " + r["message"]; }
                 if r["status"] != "ok" { r["text"] += server_errors(project_dir); }
+                if r["status"] != "ok" and setup { r["text"] += "\ntest setup: these seed accounts could not be signed up through /user/register: " + "; ".join(setup); }
                 results.append(r);
+                # Every action starts with fresh browsers: no login, cookie or storage left over from the one before.
+                close_browsers(project_dir, [a]);
             }
-            sh(["jac", "browse", "close"], project_dir);
+            close_browsers(project_dir, group);
         } finally {
-            os.killpg(server.pid, signal.SIGTERM);
+            os.killpg(srv["server"].pid, signal.SIGTERM);
             logf.close();
             time.sleep(2);
         }

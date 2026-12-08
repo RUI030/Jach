@@ -1,0 +1,136 @@
+{
+  "user": {
+    "username": "owner",
+    "password": "Survey-Plum-46"
+  },
+  "forms": [
+    {
+      "title": "Customer Experience Survey",
+      "active": true,
+      "questions": [
+        {
+          "id": "q1",
+          "type": "choice",
+          "title": "Which plan are you on?",
+          "required": true,
+          "options": [
+            "Free",
+            "Pro",
+            "Team"
+          ],
+          "logic": [
+            {
+              "if": "equals",
+              "value": "Free",
+              "then": "q4"
+            }
+          ]
+        },
+        {
+          "id": "q2",
+          "type": "rating",
+          "title": "How would you rate the paid features?",
+          "required": true,
+          "logic": [
+            {
+              "if": "greater_than",
+              "value": 3,
+              "then": "q4"
+            }
+          ]
+        },
+        {
+          "id": "q3",
+          "type": "text",
+          "title": "What is missing from the paid features?",
+          "required": false,
+          "logic": []
+        },
+        {
+          "id": "q4",
+          "type": "emoji",
+          "title": "How do you feel about the new dashboard?",
+          "required": true,
+          "options": [
+            "😡",
+            "🙁",
+            "🙂",
+            "😃"
+          ],
+          "logic": [
+            {
+              "if": "equals",
+              "value": "😃",
+              "then": "end"
+            }
+          ]
+        },
+        {
+          "id": "q5",
+          "type": "choice",
+          "title": "How did you hear about us?",
+          "required": false,
+          "options": [
+            "Search engine",
+            "A friend",
+            "Social media"
+          ],
+          "logic": []
+        }
+      ],
+      "responses": [
+        {
+          "submitted_at": "2026-11-02T09:15:00",
+          "answers": {
+            "q1": "Free",
+            "q4": "🙂",
+            "q5": "A friend"
+          }
+        },
+        {
+          "submitted_at": "2026-11-02T10:40:00",
+          "answers": {
+            "q1": "Pro",
+            "q2": 5,
+            "q4": "😃"
+          }
+        },
+        {
+          "submitted_at": "2026-11-03T14:05:00",
+          "answers": {
+            "q1": "Pro",
+            "q2": 2,
+            "q3": "Export to PDF",
+            "q4": "🙁",
+            "q5": "Search engine"
+          }
+        },
+        {
+          "submitted_at": "2026-11-04T08:30:00",
+          "answers": {
+            "q1": "Team",
+            "q2": 4,
+            "q4": "🙂",
+            "q5": "Social media"
+          }
+        },
+        {
+          "submitted_at": "2026-11-05T16:20:00",
+          "answers": {
+            "q1": "Free",
+            "q4": "😃"
+          }
+        },
+        {
+          "submitted_at": "2026-11-06T11:55:00",
+          "answers": {
+            "q1": "Team",
+            "q2": 3,
+            "q4": "😡",
+            "q5": "A friend"
+          }
+        }
+      ]
+    }
+  ]
+}
